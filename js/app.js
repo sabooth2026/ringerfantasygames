@@ -1,4 +1,4 @@
-import { EVENTS, LOOK } from "./events.js?v=8";
+import { EVENTS, LOOK } from "./events.js?v=9";
 import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=8";
 import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=8";
 import { placeFinder, splitName } from "./places.js?v=8";
@@ -23,7 +23,7 @@ if (!Array.isArray(me.picks)) me = BLANK();
 const locked = () => isLocked(ev, st.game), lockMs = () => st.game && st.game.lockAt || +new Date(ev.lockAt);
 const when = (ms, tz) => new Date(ms).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz });
 const lockWords = () => `${when(lockMs(), "America/Chicago")} Central (${new Date(lockMs()).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} Eastern)`;
-const tag = d => `<span class="tag" style="background:${DIV[d].color}">${esc(DIV[d].short)}</span>`;
+const tag = d => `<span class="tag" style="background:${look(d)[0]}">${esc(DIV[d].short)}</span>`;
 const nm = id => id ? esc(BY[id] ? BY[id].n : EXTRA[id] || "Unknown archer") : `<span class="mut">To come</span>`;
 const route = () => { const r = location.hash.slice(1); return TABS.some(t => t[0] === r) ? r : "team"; };
 const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 3200); };
@@ -112,7 +112,7 @@ const breakdown = p => [p.rank ? `${ord(p.rank)} in qualifying +${p.q}${p.live ?
 /* A real projection, or for someone with no past score, their division's average, marked as a guess */
 const worth = a => a.p ?? a.g, proj = (a, x) => a.p != null ? `<span class="proj"><b>${Math.round(a.p * x)}</b><small>projected</small></span>` : a.g != null ? `<span class="proj avg"><b>~${Math.round(a.g * x)}</b><small>average</small></span>` : "";
 /* The flag of an archer's state or country, or the division's bow when no results page says where they're from */
-const look = d => LOOK[d] || ["#000", "target"];
+const look = d => LOOK[d] || ["#26336b", "target"];
 const flagArt = a => { const h = from(a.n); return h ? `<img src="../img/flags/${h.code}.png" alt="" width="57" height="38" loading="lazy"><span>${esc(h.label)}</span>` : `<img class="bow" src="../img/bows/${look(a.d)[1]}.svg" alt="" loading="lazy">`; };
 const sumOf = t => Math.round((t.picks || []).map(id => BY[id]).filter(a => a && !a.out && worth(a) != null).reduce((n, a) => n + worth(a) * (t.cap === a.id ? ev.captain : 1), 0)), teamSum = () => sumOf(me);
 /* Projected places: highest total first, equal totals share a place */

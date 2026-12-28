@@ -1,4 +1,4 @@
-import { EVENTS, ARCHIVE, lineup } from "./events.js?v=8";
+import { EVENTS, ARCHIVE, lineup } from "./events.js?v=9";
 import { drawTimer } from "./timer.js?v=1";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const at = new URLSearchParams(location.search).get("on"), now = at ? Date.parse(at) || Date.now() : Date.now(); /* ?on=2027-02-01 previews the page on that date */
@@ -7,7 +7,7 @@ const phase = m ? m.phase : "";
 const lock = m && m.lockAt ? new Date(m.lockAt).toLocaleString("en-US", { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).replace(":00", "") + " Central" : "";
 const btn = { open: ["Make your picks", ""], live: ["Follow the standings", "#standings"], final: ["See the final standings", "#standings"] }[phase];
 const list = (h, L) => L.length ? `<h2>${h}</h2><ul class="list" style="margin-bottom:44px">${L.join("")}</ul>` : "";
-const TARGET = `<svg class="target" aria-hidden="true" viewBox="0 0 400 400"><circle cx="200" cy="200" r="200" fill="#fff"/><circle cx="200" cy="200" r="164"/><circle cx="200" cy="200" r="128" fill="var(--deep)"/><circle cx="200" cy="200" r="92" fill="var(--red)"/><circle cx="200" cy="200" r="56" fill="var(--gold)"/><circle cx="200" cy="200" r="24" fill="none" stroke="#000" stroke-width="2"/><g transform="rotate(-38 192 206)"><path d="M52 203H192V209H52z"/><path d="M54 206l-18-15h32l16 15-16 15h-32z" fill="#fff" stroke="#000" stroke-width="3"/></g></svg>`;
+const TARGET = `<img class="target" src="img/target.svg?v=1" alt="" width="980" height="980">`;   /* keeps its own real colors */
 const count = n => ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"][n];
 const kind = s => !s.divs ? "flex" : /Pro/.test(s.label) ? "pro" : /bow$|Recurve/.test(s.label) ? "trad" : "";
 const status = { open: `Locks ${esc(lock)}`, live: "Lineups are locked", final: "The results are in", soon: "Picks aren't open yet. Check back closer to the tournament." }[phase];

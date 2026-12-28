@@ -28,9 +28,9 @@ export const LANCASTER_DIVS = {
   LB:  d("Longbow", "Longbow", "#2f6b5e", 32, 4),
 };
 
-/* Block color and bow picture for a division's cards: red for pros, blue for recurve, barebow and longbow, black for the rest */
-const RED = "#c9182d", BLUE = "#1370ad", BLACK = "#000";
-export const LOOK = { OP: [RED, "target"], WOP: [RED, "target"], MOP: [RED, "target"], BH: [BLACK, "hunter"], WBH: [BLACK, "hunter"], BB: [BLUE, "barebow"], WBB: [BLUE, "barebow"],
+/* Block color and bow picture for a division's cards: deep blue for pros, bright blue for recurve, barebow and longbow, slate for the rest */
+const DEEP = "#0a22a8", BLUE = "#1370ad", SLATE = "#26336b";
+export const LOOK = { OP: [DEEP, "target"], WOP: [DEEP, "target"], MOP: [DEEP, "target"], BH: [SLATE, "hunter"], WBH: [SLATE, "hunter"], BB: [BLUE, "barebow"], WBB: [BLUE, "barebow"],
   LB: [BLUE, "longbow"], RC: [BLUE, "recurve"], WRC: [BLUE, "recurve"], MRC: [BLUE, "recurve"] };
 
 export const SCORING = {
