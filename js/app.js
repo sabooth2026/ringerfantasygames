@@ -43,7 +43,7 @@ function edit(fn) { if (locked()) return toast("Lineups are locked."); fn(); dir
 function queueSave() { clearTimeout(saveT); if (!canSave()) return; if (!me.name.trim()) { note = "Name your team to save it."; return; } note = "Saving…"; saveT = setTimeout(doSave, 600); }
 async function doSave() {
   const snap = JSON.stringify(me); saving = true;
-  try { await store.saveTeam({ ...me, name: me.name.trim().slice(0, 40) }); if (snap === JSON.stringify(me)) { dirty = false; note = "Saved"; } saving = false; if (dirty) queueSave(); }
+  try { await store.saveTeam({ ...me, name: me.name.trim().slice(0, 40) }); if (snap === JSON.stringify(me)) { dirty = false; note = "Saved"; if (!DEMO) try { localStorage.removeItem(DRAFT); } catch {} } saving = false; if (dirty) queueSave(); }
   catch (e) { saving = false; note = "Not saved"; oops(e); }
   const s = $("#savenote"); if (s) s.textContent = note;
 }
