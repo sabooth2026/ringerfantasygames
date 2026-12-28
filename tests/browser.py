@@ -20,6 +20,8 @@ with sync_playwright() as p:
         pg.click(f'.slot:nth-child({i+1}) [data-a=pick]'); pg.wait_for_selector("#aq")
         if i == 7: pg.fill("#aq", "ava jones")
         pg.click('#arows [data-a=add]'); pg.wait_for_selector(".roster")
+    assert "You haven't picked a captain" in pg.inner_text(".nocap"); pg.select_option("#capsel", index=1); pg.wait_for_selector(".capis"); assert not pg.locator(".nocap").count() and pg.locator(".slot.cap").count() == 1
+    pg.click('.slot.cap [data-a=cap]'); pg.wait_for_selector(".nocap")
     pg.click('.slot:nth-child(8) [data-a=cap]'); pg.wait_for_function("document.querySelector('#savenote')?.textContent=='Saved'")
     assert pg.locator("text=Your lineup is complete").count(), "lineup complete"
     pg.screenshot(path=out + "/team.png", full_page=True)

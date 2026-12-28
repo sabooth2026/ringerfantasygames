@@ -72,7 +72,7 @@ function shareProj() {
 /* Says plainly whether this team is in the league, right under its name */
 function entryLine() {
   if (locked()) return "";
-  if (st.user && st.mine) { const p = teamProblems(me, ev, BY).length; return `<p class="entry in"><b>You're in the league.</b> ${p ? "Finish your lineup before it locks." : "Your lineup is complete."} Changes save by themselves.</p>`; }
+  if (st.user && st.mine) { const p = teamProblems(me, ev, BY).length, only = p === 1 && !captain(); return `<p class="entry in"><b>You're in the league.</b> ${only ? "All you need now is a captain." : p ? "Finish your lineup before it locks." : "Your lineup is complete."} Changes save by themselves.</p>`; }
   if (!me.name.trim() && !me.picks.some(Boolean)) return "";
   return `<p class="entry"><b>You're not entered yet.</b> ${!st.user ? `<a href="#signin">Sign in</a> to enter this team.` : !me.name.trim() ? "Type a team name above to save your picks and enter." : canSave() ? "Saving your team…" : "Your picks are kept on this device for now."}</p>`;
 }
@@ -93,6 +93,14 @@ function signIn() {
   <label>Password<input name="p" type="password" required minlength="6" autocomplete="current-password"></label>
   <div class="row"><button class="btn sm" name="in">Sign in</button><button class="btn sm ghost" name="up">Create account</button><button type="button" class="link" data-a="reset">Forgot password</button></div></form></details></section>`;
 }
+/* The captain, spelled out: a warning until there is one, then a name */
+const captain = () => me.cap && me.picks.includes(me.cap) && BY[me.cap] && !BY[me.cap].out ? BY[me.cap] : null;
+function capLine() {
+  const c = captain(), L = locked(), mine = me.picks.map((id, i) => [i, BY[id]]).filter(([, a]) => a && !a.out); if (!mine.length) return "";
+  if (c) return `<p class="capis"><i>C</i> <span><b>Captain: ${esc(c.n)}</b> · scores ${ev.captain}×${L ? "" : ". Tap another flag to change."}</span></p>`;
+  if (L) return `<p class="nocap"><b>No captain was picked for this team.</b></p>`;
+  return `<section class="nocap"><div><b>You haven't picked a captain</b><p>Your captain scores ${ev.captain}×. Choose one here, or tap an archer's flag.</p></div><select id="capsel" aria-label="Choose your captain"><option value="">Choose your captain</option>${mine.map(([i, a]) => `<option value="${i}">${esc(a.n)}</option>`).join("")}</select></section>`;
+}
 function teamView() {
   const L = locked(), tot = st.teams.length ? standings(st.teams, P, ev.captain).find(t => st.user && t.id === st.user.uid) : null;
   const probs = teamProblems(me, ev, BY), filled = me.picks.filter(Boolean).length, any = Object.keys(P).length;
@@ -107,7 +115,7 @@ function teamView() {
   const sum = teamSum();
   return `${showStrip()}${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><div class="hrow"><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>${st.user ? "" : `<button class="btn" data-a="signin">${L ? "Sign in to see your team" : "Sign in to enter"}</button>`}</div>${st.user || L ? "" : `<p class="need">You need to sign in for your team to count.</p>`}
   ${L ? "" : `<label class="tname">Team name<input id="tname" maxlength="40" value="${esc(me.name)}" placeholder="Name your team"></label><div id="entry" role="status">${entryLine()}</div>`}
-  ${L || !cutNames.length ? "" : `<p class="entry in"><b>The roster spots changed.</b> ${esc(cutNames.join(" and "))} came off your team because there's no longer a spot for ${cutNames.length > 1 ? "them" : "that pick"}.</p>`}${L ? "" : `<div class="rhead"><span>${filled ? `Tap a flag to make that archer your captain, who scores ${ev.captain}×.` : ""}</span>${sum && !any ? `<b>${sum} projected</b>` : ""}</div>`}<ol class="roster">${rows}</ol></section>
+  ${L || !cutNames.length ? "" : `<p class="entry in"><b>The roster spots changed.</b> ${esc(cutNames.join(" and "))} came off your team because there's no longer a spot for ${cutNames.length > 1 ? "them" : "that pick"}.</p>`}${capLine()}${L ? "" : `<div class="rhead"><span></span>${sum && !any ? `<b>${sum} projected</b>` : ""}</div>`}<ol class="roster">${rows}</ol></section>
   <aside><section class="card panel">${any ? "" : teamProj()}${tot && any ? `<p class="lbl">Points</p><div class="big">${n1(tot.pts)}</div><p>${ord(tot.place)} of ${st.teams.length} teams</p>` : `<p><b>${filled} of ${ev.slots.length}</b> archers picked</p>`}
   ${L ? `<p class="mut">${st.user && !st.mine ? "This account doesn't have a team in this league." : "Lineups are locked. Good luck!"}</p>` : probs.length ? `<ul class="todo">${probs.slice(0, 4).map(x => `<li>${esc(x)}</li>`).join("")}${probs.length > 4 ? `<li>and ${probs.length - 4} more</li>` : ""}</ul>` : `<p class="ok">Your lineup is complete.</p>`}
   ${st.user && !L ? `<p class="mut" id="savenote" role="status">${esc(note || (st.mine ? "Saved" : ""))}</p>` : ""}
@@ -431,7 +439,9 @@ document.addEventListener("input", e => {
   else if (e.target.form && e.target.form.id === "showstart") { const n = cleanName(e.target.value); $("#showas").innerHTML = n ? `It will show as <b>${esc(n)} Showdown</b>.` : ""; }
   else if (e.target.id === "aq") { ui.q = e.target.value; ui.show = 100; $("#arows").innerHTML = archerRows(); }
 });
-document.addEventListener("change", e => { const s = e.target.closest && e.target.closest("[data-link]"); if (s && ui.preview && ui.preview.links) ui.preview.links[s.dataset.d + "|" + s.dataset.n] = s.value; });
+document.addEventListener("change", e => {
+  if (e.target.id === "capsel" && e.target.value) { const id = me.picks[+e.target.value]; e.target.blur(); return edit(() => { me.cap = id; }); }
+  const s = e.target.closest && e.target.closest("[data-link]"); if (s && ui.preview && ui.preview.links) ui.preview.links[s.dataset.d + "|" + s.dataset.n] = s.value; });
 document.addEventListener("focusout", () => setTimeout(() => { if (waiting) render(); }, 150));
 addEventListener("hashchange", () => { if (route() !== "archers") ui.slot = null; if (route() !== "showdowns") ui.sd = ui.showForm = null; ui.armed = ""; if (SHOWS) lookUp(); render(true); });
 setInterval(() => { if (st) head(); }, 30000); setInterval(() => { if (st) clock(); }, 1000);
