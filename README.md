@@ -1,0 +1,24 @@
+# ringerfantasygames.com
+
+Fantasy leagues for big archery tournaments. First league: the 2027 Lancaster Archery Classic.
+Hosted on GitHub Pages; sign-ins and data live in the existing Firebase project `ringer-fantasy`.
+
+## Before launch
+1. **Pages:** Settings → Pages → Deploy from a branch → `main`, `/ (root)`. Test address: `https://sabooth2026.github.io/ringerfantasygames/`
+2. **Database rules:** Firebase console → Firestore Database → Rules. Paste the block from `firestore.rules.add` next to the other `match` blocks, then Publish. It only adds; existing Texas Ringer rules stay as they are.
+3. **Sign-in:** Firebase console → Authentication → Settings → Authorized domains. Add `sabooth2026.github.io`, `ringerfantasygames.com` and `www.ringerfantasygames.com`.
+4. **Open the league:** sign in, go to Commissioner, check the lock time, and choose Open the league.
+5. **Domain, last:** remove the forward to texasringer.live, point DNS at GitHub Pages, then set the custom domain under Settings → Pages.
+
+## During the event (Commissioner tab)
+- Paste a fresh copy of the registration page after registration closes on January 14.
+- For each division: paste qualifying scores, start the bracket once every line has shot, tap match winners, check the finalists' seed order, tap shoot-up winners.
+- Several commissioners can work at once. Each division is saved separately.
+
+Practice mode, with make-believe teams and random scores kept in one browser: `/lancaster-2027/?demo=1`
+
+## Files
+- `js/events.js`: league settings (divisions, cuts, roster spots, points, lock time). Add the next event here.
+- `js/engine.js`: scoring. `js/import.js`: reads pasted lists and scores. `js/store.js`: database. `js/app.js`: pages.
+- `data/lancaster-2027.json`: starting archer list. A list saved on the Commissioner tab replaces it.
+- Tests: `npm test`, `python3 tests/browser.py`, `python3 tests/live.py` (the last one uses a stand-in for Firebase and doesn't test the real rules).
