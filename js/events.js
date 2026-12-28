@@ -39,10 +39,7 @@ export const EVENTS = {
   "lancaster-2027": {
     status: "ready", name: "2027 Lancaster Archery Classic", year: 2027, title: ["2027 Lancaster Classic", "Fantasy League"],
     free: true, prize: "The top 3 teams win free SpiderSilk Bow Strings.",
-    blurb: "From pros to barebow to longbow, every adult division is in play.",
-    steps: [["Fill nine spots", "Two pros, two barebow, two open, one Olympic recurve and two from any adult division."],
-            ["Choose a captain", "Your captain's points count one and a half times."],
-            ["Follow the climb", "Score for qualifying rank, bracket wins and the shoot-up finals."]],
+    blurb: "Pick nine archers. Name a captain.",
     firstDay: "Thursday, January 21",
     where: "Spooky Nook Sports, Manheim, Pennsylvania", dates: "January 21–24, 2027",
     lockAt: "2027-01-21T11:00:00-06:00",   /* noon Eastern, first qualifying line */

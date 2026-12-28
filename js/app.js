@@ -64,17 +64,17 @@ function teamView() {
   const L = locked(), tot = st.teams.length ? standings(st.teams, P, ev.captain).find(t => st.user && t.id === st.user.uid) : null;
   const probs = teamProblems(me, ev, BY), filled = me.picks.filter(Boolean).length, any = Object.keys(P).length;
   const rows = ev.slots.map((s, i) => { const a = BY[me.picks[i]], p = a && P[a.id], c = a && me.cap === a.id;
-    return `<li class="slot${c ? " cap" : ""}"><span class="num">${i + 1}</span><div class="who"><small>${esc(s.label)}${a && DIV[a.d].name !== s.label ? " · " + esc(DIV[a.d].name) : ""}${c ? " · Captain" : ""}</small>
+    return `<li class="slot${c ? " cap" : ""}">${a && !L ? `<button class="ring${c ? " on" : ""}" data-a="cap" data-i="${i}" aria-pressed="${!!c}" aria-label="Make ${esc(a.n)} captain" title="Captain scores ${ev.captain}×">${c ? "C" : ""}</button>` : `<span class="num">${L && c ? "C" : i + 1}</span>`}<div class="who"><small>${esc(s.label)}${a && DIV[a.d].name !== s.label ? " · " + esc(DIV[a.d].name) : ""}${c ? " · Captain" : ""}</small>
     ${a ? `<b>${esc(a.n)}</b><small class="${a.out ? "warn" : "mut"}">${a.out ? "No longer registered. Pick someone else." : p ? breakdown(p) : `${pastScore(a)} · ${esc(a.t)} Eastern`}</small>` : L ? `<b class="mut">Empty</b>` : `<button class="btn ghost sm" data-a="pick" data-i="${i}">Choose archer</button>`}</div>
     ${a && any ? `<b class="pts">${p ? n1(p.tot * (c ? ev.captain : 1)) : 0}</b>` : a && a.p != null ? `<span class="proj"><b>${Math.round(a.p * (c ? ev.captain : 1))}</b><small>projected</small></span>` : ""}
-    ${a && !L ? `<div class="acts"><button class="cbtn${c ? " on" : ""}" data-a="cap" data-i="${i}" aria-pressed="${!!c}" title="Captain scores ${ev.captain}×">C</button><button class="cbtn" data-a="drop" data-i="${i}" aria-label="Remove ${esc(a.n)}">✕</button></div>` : ""}</li>`; }).join("");
+    ${a && !L ? `<div class="acts"><button class="cbtn" data-a="drop" data-i="${i}" aria-label="Remove ${esc(a.n)}">✕</button></div>` : ""}</li>`; }).join("");
   return `${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>
   ${L ? "" : `<label class="tname">Team name<input id="tname" maxlength="40" value="${esc(me.name)}" placeholder="Name your team"></label>`}
   <ol class="roster">${rows}</ol></section>
-  <aside><section class="card"><div class="big">${tot && any ? n1(tot.pts) : `${filled}/${ev.slots.length}`}</div><p>${tot && any ? `points · ${ord(tot.place)} of ${st.teams.length}` : "archers picked"}</p>${any ? "" : teamProj()}
+  <aside><section class="card panel">${any ? "" : teamProj()}${tot && any ? `<p class="lbl">Points</p><div class="big">${n1(tot.pts)}</div><p>${ord(tot.place)} of ${st.teams.length} teams</p>` : `<p><b>${filled} of ${ev.slots.length}</b> archers picked</p>`}
   ${L ? `<p class="mut">${st.user && !st.mine ? "This account doesn't have a team in this league." : "Lineups are locked. Good luck!"}</p>` : probs.length ? `<ul class="todo">${probs.slice(0, 4).map(x => `<li>${esc(x)}</li>`).join("")}${probs.length > 4 ? `<li>and ${probs.length - 4} more</li>` : ""}</ul>` : `<p class="ok">Your lineup is complete.</p>`}
   ${st.user && !L ? `<p class="mut" id="savenote" role="status">${esc(note || (st.mine ? "Saved" : ""))}</p>` : ""}
-  ${L ? "" : `<p class="mut">Tap <b>C</b> to choose your captain, who scores ${ev.captain}×. You can change anything until ${lockWords()}.</p>`}</section>
+  ${L ? "" : `<p class="mut">Tap the ring beside an archer to make them your captain, who scores ${ev.captain}×. You can change anything until ${lockWords()}.</p>`}</section>
   ${st.user ? "" : signIn()}</aside></div>`;
 }
 const breakdown = p => [p.rank ? `${ord(p.rank)} in qualifying +${p.q}${p.live ? " (provisional)" : ""}` : "", p.cut ? `Cut +${p.cut}` : "", p.e ? `${p.wins} win${p.wins > 1 ? "s" : ""} +${p.e}` : "", p.f ? `${ord(p.place)} in shoot-up +${p.f}` : ""].filter(Boolean).join(" · ");
@@ -83,7 +83,7 @@ const pastScore = a => a.y ? `${a.y} in ${a.yy || ev.past[0].year}${a.yd ? ` (${
 /* Adds up the picks that have a projection, and says how many don't */
 function teamProj() {
   const A = me.picks.map(id => BY[id]).filter(a => a && !a.out), K = A.filter(a => a.p != null), no = A.length - K.length; if (!K.length) return "";
-  return `<p><b class="ok">${Math.round(K.reduce((n, a) => n + a.p * (me.cap === a.id ? ev.captain : 1), 0))}</b> projected points${no ? `<small class="mut"> ${no} pick${no > 1 ? "s aren't" : " isn't"} counted: no recent score</small>` : ""}</p>`;
+  return `<p class="lbl">Team projection</p><div class="big">${Math.round(K.reduce((n, a) => n + a.p * (me.cap === a.id ? ev.captain : 1), 0))}</div>${no ? `<p>${no} pick${no > 1 ? "s aren't" : " isn't"} counted: no recent score</p>` : ""}`;
 }
 function pool(divs, q) {
   const k = fold(q).trim(); return list.filter(a => (!divs || divs.includes(a.d)) && (!k || fold(a.n).includes(k)))
@@ -211,10 +211,12 @@ function render(force) {
   if (sel != null && $("#aq")) { $("#aq").focus(); $("#aq").setSelectionRange(sel, sel); }
   if (r !== lastRoute) { lastRoute = r; if (y > 320) scrollTo(0, $("#nav").offsetTop - 8); }
 }
+let navAt = "";
 function head() {
   const L = locked(), ms = lockMs() - Date.now(), dd = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60;
   $("#lock").textContent = L ? "Lineups locked" : st.game && st.game.lock === "open" ? "Lineups open" : `Locks in ${dd ? dd + "d " : ""}${h}h${dd ? "" : " " + m + "m"}`;
   $("#nav").innerHTML = TABS.filter(t => t[0] !== "commish" || st.commish || route() === "commish").map(([k, t]) => `<a href="#${k}"${route() === k ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+  const N = $("#nav"), on = N.querySelector("[aria-current]"); if (on && navAt !== route()) { navAt = route(); N.scrollLeft = on.offsetLeft - N.offsetLeft - 40; } /* keep the open tab in view on phones */
   $("#acct").innerHTML = DEMO ? `Practice mode · <a href="./">Leave</a>` : st.user ? `${esc(st.user.name)} · <button class="link" data-a="signout">Sign out</button>` : `<a href="#team">Sign in</a>`;
 }
 
@@ -289,7 +291,7 @@ addEventListener("hashchange", () => { if (route() !== "archers") ui.slot = null
 setInterval(() => { if (st) head(); }, 30000);
 
 document.title = `${ev.title.join(" ")} · Ringer Fantasy Games`;
-$("#title").innerHTML = `${esc(ev.title[0])} <span>${esc(ev.title[1])}</span>`; $("#legal").textContent = "Fan-run fantasy league. " + (ev.disclaimer || "");
+$("#title").innerHTML = esc(ev.title.join(" ")); $("#legal").textContent = "Fan-run fantasy league. " + (ev.disclaimer || "");
 try { const r = await (await fetch(new URL("../" + ev.roster, import.meta.url))).json(); base = r.list; archersView.pulled = r.pulled; } catch (e) { console.warn("archer list", e); }
 try { store = await (DEMO ? demoStore : liveStore)(LID, ev, s => { if (store) changed(s); }); changed(store.st); }
 catch (e) { console.warn(e); $("#main").innerHTML = `<p class="note">Can't reach the league right now. Check your connection and reload.</p>`; }
