@@ -30,7 +30,7 @@ function changed(s) {
   st = s; list = (st.roster || { list: base }).list; BY = Object.fromEntries(list.map(a => [a.id, a]));
   P = points(st.results, DIV, SC); owned = {}; st.teams.forEach(t => (t.picks || []).forEach(i => i && (owned[i] = (owned[i] || 0) + 1)));
   /* First look at this account's team: a saved team wins over a draft; with no saved team, the draft is entered */
-  const who = st.user && st.mineReady && (DEMO || st.game) ? st.user.uid : "";
+  const who = st.user && st.mineReady && sizeOk() ? st.user.uid : "";
   if (!st.user) seen = "";
   else if (who && who !== seen) { seen = who; if (st.mine) dirty = false; else if (me.name.trim() && me.picks.some(Boolean) && canSave()) { dirty = true; queueSave(); } }
   if (st.mine && !dirty && !saving) me = { name: st.mine.name || "", picks: ev.slots.map((_, i) => (st.mine.picks || [])[i] || null), cap: st.mine.cap || null };
@@ -38,7 +38,8 @@ function changed(s) {
 }
 
 /* ---------- saving my team ---------- */
-const canSave = () => st.user && st.mineReady && !locked() && (DEMO || st.game);
+/* The database only accepts teams of the size saved in the league settings, so entries wait if the roster changed */
+const sizeOk = () => DEMO || !!(st.game && st.game.picks === ev.slots.length), canSave = () => st.user && st.mineReady && !locked() && sizeOk();
 function edit(fn) { if (locked()) return toast("Lineups are locked."); fn(); dirty = true; try { localStorage.setItem(DRAFT, JSON.stringify(me)); } catch {} queueSave(); render(); }
 function queueSave() { clearTimeout(saveT); if (!canSave()) return; if (!me.name.trim()) { note = "Name your team to save it."; return; } note = "Saving…"; saveT = setTimeout(doSave, 600); }
 async function doSave() {
@@ -141,7 +142,7 @@ function commishView() {
   const arm = (k, label, cls = "ghost") => `<button class="btn sm ${ui.armed === k ? "danger" : cls}" data-a="${k}">${ui.armed === k ? "Tap again to confirm" : label}</button>`;
   return `<h2>Commissioner</h2>
   ${DEMO ? `<section class="card"><h3>Practice tournament</h3><p class="mut">Fills this browser with make-believe teams and random scores. Nothing is shared.</p><div class="row">${["Before the event", "Qualifying done", "First elimination round", "All finished"].map((t, i) => `<button class="btn sm ghost" data-a="sim" data-i="${i}">${t}</button>`).join("")}<button class="link" data-a="wipe">Start over</button></div></section>` : ""}
-  <section class="card"><h3>League</h3>${g ? `<p>${st.entries.length} teams, ${full} complete. Lineups are <b>${locked() ? "locked" : "open"}</b>.</p>` : `<p>This league hasn't been opened yet. Save these settings to open it for picks.</p>`}
+  <section class="card"><h3>League</h3>${g && !sizeOk() ? `<p class="note"><b>Teams now have ${ev.slots.length} picks.</b> The league is still set to ${esc(g.picks)}. Press Save below to update it and reopen entries.</p>` : ""}${g ? `<p>${st.entries.length} teams, ${full} complete. Lineups are <b>${locked() ? "locked" : "open"}</b>.</p>` : `<p>This league hasn't been opened yet. Save these settings to open it for picks.</p>`}
   <form id="game" class="row"><label>Lock time (Central)<input type="datetime-local" name="at" value="${local}" required></label><label>Lineups<select name="lock">${[["auto", "Lock automatically"], ["open", "Keep open"], ["locked", "Lock now"]].map(([v, t]) => `<option value="${v}"${(g ? g.lock : "auto") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label><button class="btn sm">${g ? "Save" : "Open the league"}</button></form>
   ${g && !DEMO ? `<p><button class="link" data-a="contacts">Show player emails</button></p>${ui.contacts ? `<textarea readonly rows="3" aria-label="Player emails">${esc(ui.contacts.map(c => c.email).join(", "))}</textarea>` : ""}` : ""}
   ${st.entries.length ? `<details><summary>Teams</summary><ul class="mini">${st.entries.map(e => `<li><span>${esc(e.name)} <small>${esc(e.owner)} · ${e.full ? "complete" : "incomplete"}</small></span><button class="link" data-a="rmteam" data-id="${esc(e.id)}">${ui.armed === "rm" + e.id ? "Tap again to remove" : "Remove"}</button></li>`).join("")}</ul></details>` : ""}</section>
@@ -167,7 +168,7 @@ function render(force) {
   waiting = false; head();
   const sel = act && act.id === "aq" ? act.selectionStart : null, y = scrollY;
   const setup = !DEMO && st.ready && !st.game && r !== "commish" && r !== "rules" && r !== "archers";
-  const warn = st.err === "rules" ? "The league database isn't set up yet." : st.err ? "Can't reach the league right now. Showing what we have." : setup ? "This league isn't open for entries yet. You can browse archers and draft a team on this device." : "";
+  const warn = st.err === "rules" ? "The league database isn't set up yet." : st.err ? "Can't reach the league right now. Showing what we have." : setup ? "This league isn't open for entries yet. You can browse archers and draft a team on this device." : !sizeOk() && st.game && !locked() && r === "team" ? "Entries are paused while the lineup is updated. You can pick archers now, and they'll be saved once entries reopen." : "";
   main.innerHTML = (warn ? `<p class="note">${warn}</p>` : "") + VIEWS[r]();
   if (sel != null && $("#aq")) { $("#aq").focus(); $("#aq").setSelectionRange(sel, sel); }
   if (r !== lastRoute) { lastRoute = r; if (y > 320) scrollTo(0, $("#nav").offsetTop - 8); }

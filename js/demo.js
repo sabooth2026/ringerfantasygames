@@ -5,7 +5,7 @@ export function fakeTeams(ev, list, n = 49) {
   const r = rng(2027), A = ["Lucky", "Flying", "Quiet", "Golden", "Crooked", "Midnight", "Rusty"], B = ["Nocks", "Robin Hoods", "Fletchers", "Limbs", "X-Hunters", "Strings", "Release Aids"];
   return Array.from({ length: n }, (_, i) => { const picks = [];
     for (const s of ev.slots) { const pool = list.filter(a => !a.out && slotOk(s, a.d) && !picks.includes(a.id)); picks.push(pool[Math.floor(r() * pool.length)].id); }
-    return { id: "bot" + i, name: `${A[i % 7]} ${B[Math.floor(i / 7) % 7]}`, owner: `Practice player ${i + 1}`, picks, cap: picks[Math.floor(r() * 7)], at: 1e12 + i }; });
+    return { id: "bot" + i, name: `${A[i % 7]} ${B[Math.floor(i / 7) % 7]}`, owner: `Practice player ${i + 1}`, picks, cap: picks[Math.floor(r() * picks.length)], at: 1e12 + i }; });
 }
 export function fakeResults(ev, list, stage) {
   const r = rng(99), out = {}; if (!stage) return out;

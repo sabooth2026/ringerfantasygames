@@ -39,7 +39,7 @@ export const EVENTS = {
   "lancaster-2027": {
     status: "ready", name: "2027 Lancaster Archery Classic", title: ["Lancaster", "2027"],
     blurb: "From pros to barebow to longbow, every adult division is in play.",
-    steps: [["Fill seven spots", "Two pros, two barebow, one Olympic recurve and two from any adult division."],
+    steps: [["Fill nine spots", "Two pros, two barebow, two open, one Olympic recurve and two from any adult division."],
             ["Choose a captain", "Your captain's points count one and a half times."],
             ["Follow the climb", "Score for qualifying rank, bracket wins and the shoot-up finals."]],
     firstDay: "Thursday, January 21",
@@ -53,6 +53,8 @@ export const EVENTS = {
       { label: "Barebow", divs: ["BB"] },
       { label: "Women's Barebow", divs: ["WBB"] },
       { label: "Olympic Recurve", divs: ["RC", "WRC"] },
+      { label: "Open", divs: ["OPEN"] },
+      { label: "Women's Open", divs: ["WO"] },
       { label: "Flex", divs: null },
       { label: "Flex", divs: null },
     ],

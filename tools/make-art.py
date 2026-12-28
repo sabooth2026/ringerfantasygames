@@ -14,7 +14,7 @@ css = ff("Forum", "forum-latin-400-normal.woff2") + ff("Pridi", "pridi-latin-400
 def card(h, sub): return f'''<style>{css}*{{box-sizing:border-box}}body{{margin:0;width:1200px;height:630px;background:linear-gradient(115deg,#1d0303,#000 45%,#0a1226);color:#fff;font-family:Forum;display:flex;align-items:center;gap:64px;padding:0 76px}}svg{{width:330px;flex:none}}.n{{font-size:42px}}.n b{{font-weight:400;color:#ff3b3b}}h1{{font-weight:400;font-size:82px;line-height:1.02;margin:22px 0}}p{{font:32px/1.35 Pridi;margin:0;color:#dcdce0}}</style>{logo}<div><div class=n>Ringer <b>Fantasy Games</b></div><h1>{h}</h1><p>{sub}</p></div>'''
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1200, "height": 630})
-    for f, h, s in [("home", "Pick your archers. Name your captain.", "Fantasy leagues for the biggest tournaments in archery"), ("lancaster-2027", "2027 Lancaster Archery Classic", "Pick 7 archers before January 21")]:
+    for f, h, s in [("home", "Pick your archers. Name your captain.", "Fantasy leagues for the biggest tournaments in archery"), ("lancaster-2027", "2027 Lancaster Archery Classic", "Pick 9 archers before January 21")]:
         pg.set_content(card(h, s)); pg.wait_for_timeout(300); pg.screenshot(path=f"img/share-{f}.jpg", type="jpeg", quality=88)
     pg.set_viewport_size({"width": 180, "height": 180}); pg.set_content(f'<style>body{{margin:0}}svg{{display:block;width:180px}}</style>{icon.replace(chr(32) + "rx=" + chr(34) + "18" + chr(34), "")}'); pg.screenshot(path="img/icon-180.png")
     b.close()

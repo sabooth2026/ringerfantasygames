@@ -22,7 +22,7 @@ export async function liveStore(lid, ev, onChange) {
   let offTeams = null, offMine = null, offAll = null, teamsFor = "";
   const fail = w => e => { console.warn(w, e); st.err = e.code === "permission-denied" ? "rules" : "net"; st.ready = true; emit(); };
 
-  F.onSnapshot(doc(), s => { const d = s.data(); st.game = s.exists() ? { lock: d.lock || "auto", lockAt: ms(d.lockAt) } : null; st.ready = true; st.err = ""; api.refresh(); emit(); }, fail("game"));
+  F.onSnapshot(doc(), s => { const d = s.data(); st.game = s.exists() ? { lock: d.lock || "auto", lockAt: ms(d.lockAt), picks: d.picks } : null; st.ready = true; st.err = ""; api.refresh(); emit(); }, fail("game"));
   F.onSnapshot(col("data"), s => { s.docs.forEach(d => { if (d.id === "roster") { try { st.roster = JSON.parse(d.data().json); } catch {} } });
     st.results = Object.fromEntries(s.docs.filter(d => d.id.startsWith("r_")).map(d => [d.id.slice(2), d.data()])); emit(); }, fail("data"));
   F.onSnapshot(col("entries"), s => { st.entries = s.docs.map(d => ({ id: d.id, ...d.data(), at: ms(d.data().at) || Date.now() })); emit(); }, fail("entries"));

@@ -16,7 +16,7 @@ with sync_playwright() as p:
     pg.goto(U + "?on=2027-01-29"); pg.screenshot(path=out + "/home-vegas.png", full_page=True); assert "Picks aren't open yet" in pg.inner_text(".event") and pg.locator("a[href='lancaster-2027/#standings']").count()
     L = U + "lancaster-2027/?demo=1"; pg.goto(L); pg.wait_for_selector(".slot")
     pg.fill("#tname", "Test <b>Team</b>")
-    for i in range(7):
+    for i in range(9):
         pg.click(f'.slot:nth-child({i+1}) [data-a=pick]'); pg.wait_for_selector("#aq")
         if i == 3: pg.fill("#aq", "ava jones")
         pg.click('#arows [data-a=add]'); pg.wait_for_selector(".roster")

@@ -35,7 +35,10 @@ with sync_playwright() as p:
     pg.click("nav a[href='#commish']"); assert pg.input_value("#game input") == "2027-01-21T11:00"; pg.click("#game button")
     pg.wait_for_function("window.__fb.d['games/lancaster-2027/teams/boss']")
     at = pg.evaluate("window.__fb.d['games/lancaster-2027'].lockAt.toMillis()"); assert at == 1800550800000, at
-    assert pg.evaluate("window.__fb.d['games/lancaster-2027'].picks") == 7
+    assert pg.evaluate("window.__fb.d['games/lancaster-2027'].picks") == 9
+    # an older league size pauses entries until the commissioner saves again
+    pg.evaluate("()=>{window.__fb.d['games/lancaster-2027'].picks=7;window.__fb.s.forEach(f=>f())}"); pg.wait_for_selector('text=Press Save below'); pg.click("nav a[href='#team']"); pg.wait_for_selector('text=Entries are paused', timeout=4000)
+    pg.click("nav a[href='#commish']"); pg.click('#game button'); pg.wait_for_function("window.__fb.d['games/lancaster-2027'].picks===9"); pg.wait_for_timeout(200); assert 'Press Save below' not in pg.inner_text('#main')
     assert pg.evaluate("window.__fb.d['games/lancaster-2027/teams/boss'].name") == "Draft Team"
     # partial page paste must not wipe the list
     pg.fill("#roster textarea", "Open Pro\nAshley, Jordan\nFriday, 12:00 PM"); pg.click("#roster button"); assert "nothing was changed" in pg.inner_text(".note")
