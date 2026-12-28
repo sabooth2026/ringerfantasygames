@@ -1,6 +1,6 @@
 /* Data layer. Everything for a league sits under games/<league id> in Firestore:
      games/<id>                  lockAt, lock ("auto" | "open" | "locked")
-     games/<id>/entries/<uid>    public: team name, owner, when saved, complete or not
+     games/<id>/entries/<uid>    public: team name, owner, when saved, complete or not, and a complete team's projected total
      games/<id>/teams/<uid>      picks and captain: private to the player until lineups lock
      games/<id>/data/<doc>       "roster" and one "r_<division>" results document per division
      games/<id>/posts, contacts  league talk; player emails (commissioners only)
@@ -49,6 +49,8 @@ export async function liveStore(lid, ev, onChange) {
       if (u.email) b.set(doc("contacts", u.uid), { email: u.email, name: u.name, at });
       await b.commit();
     },
+    /* The projected total goes on the public entry by itself, so a team still saves if the database refuses it, and the team's own save time (the tiebreaker) doesn't move */
+    saveProj: (t, proj) => F.setDoc(doc("entries", st.user.uid), { name: t.name, owner: st.user.name, full: true, proj, at: F.serverTimestamp() }),
     /* Reads the newest copy first, so two people entering results don't overwrite each other */
     mutateDiv: (div, fn) => F.runTransaction(db, async tx => { const r = doc("data", "r_" + div), s = await tx.get(r); tx.set(r, fn(s.exists() ? s.data() : {})); }),
     saveRoster: r => F.setDoc(doc("data", "roster"), { json: JSON.stringify(r), at: F.serverTimestamp() }),
@@ -86,6 +88,7 @@ export async function demoStore(lid, ev, onChange) {
     st, demo: true, refresh() {}, google: async () => {}, signOut: async () => {}, contacts: async () => [],
     async saveTeam(t) { const at = Date.now(); st.mine = { id: "me", owner: "You", ...t, at }; st.teams = upsert(st.teams, st.mine);
       st.entries = upsert(st.entries, { id: "me", name: t.name, owner: "You", full: t.picks.every(Boolean) && !!t.cap, at }); push(); },
+    async saveProj(t, proj) { st.entries = st.entries.map(e => e.id === "me" ? { ...e, proj } : e); push(); },
     async mutateDiv(d, fn) { st.results = { ...st.results, [d]: fn(st.results[d] || {}) }; push(); },
     async saveRoster(r) { st.roster = r; push(); }, async setGame(g) { st.game = { ...st.game, ...g }; push(); },
     async post(text) { st.posts = [{ id: "p" + Date.now(), uid: "me", name: "You", text, at: Date.now() }, ...st.posts]; push(); },

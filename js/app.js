@@ -2,7 +2,7 @@ import { EVENTS, LOOK } from "./events.js?v=8";
 import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=8";
 import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=8";
 import { placeFinder, splitName } from "./places.js?v=8";
-import { liveStore, demoStore, isLocked } from "./store.js";
+import { liveStore, demoStore, isLocked } from "./store.js?v=9";
 import { fakeTeams, fakeResults } from "./demo.js";
 
 /* The league is the folder name, so a new league page is a copy of this folder */
@@ -43,7 +43,7 @@ function changed(s) {
     const was = me.picks, now = reseat(was, ev.slots, BY), off = was.filter(id => id && !now.includes(id)); me.picks = now;
     if (off.length) { cutNames = off.map(id => BY[id].n); if (off.includes(me.cap)) me.cap = null; if (st.mine && canSave()) { dirty = true; queueSave(); } }
   }
-  render(); showEntry();
+  render(); showEntry(); shareProj();
 }
 
 /* ---------- saving my team ---------- */
@@ -56,6 +56,14 @@ async function doSave() {
   try { await store.saveTeam({ ...me, name: me.name.trim().slice(0, 40) }); if (snap === JSON.stringify(me)) { dirty = false; note = "Saved"; if (!DEMO) try { localStorage.removeItem(DRAFT); } catch {} } saving = false; if (dirty) queueSave(); }
   catch (e) { saving = false; note = "Not saved"; oops(e); }
   const s = $("#savenote"); if (s) s.textContent = note;
+}
+
+/* A complete team's projected total is public, its picks are not. Also catches up when a new archer list changes the projections */
+let shared = "";
+function shareProj() {
+  const m = st.mine, e = m && st.entries.find(x => x.id === st.user.uid); if (!e || !e.full || dirty || saving || !canSave()) return;
+  const proj = sumOf(m), k = `${e.name}|${proj}|${e.at}`; if (e.proj === proj || shared === k || !(m.picks || []).every(id => BY[id])) return; shared = k;
+  store.saveProj(m, proj).catch(x => console.warn("projected total", x));
 }
 
 /* Says plainly whether this team is in the league, right under its name */
@@ -105,12 +113,16 @@ const worth = a => a.p ?? a.g, proj = (a, x) => a.p != null ? `<span class="proj
 /* The flag of an archer's state or country, or the division's bow when no results page says where they're from */
 const look = d => LOOK[d] || ["#000", "target"];
 const flagArt = a => { const h = from(a.n); return h ? `<img src="../img/flags/${h.code}.png" alt="" width="57" height="38" loading="lazy"><span>${esc(h.label)}</span>` : `<img class="bow" src="../img/bows/${look(a.d)[1]}.svg" alt="" loading="lazy">`; };
-const teamSum = () => Math.round(me.picks.map(id => BY[id]).filter(a => a && !a.out && worth(a) != null).reduce((n, a) => n + worth(a) * (me.cap === a.id ? ev.captain : 1), 0));
+const sumOf = t => Math.round((t.picks || []).map(id => BY[id]).filter(a => a && !a.out && worth(a) != null).reduce((n, a) => n + worth(a) * (t.cap === a.id ? ev.captain : 1), 0)), teamSum = () => sumOf(me);
+/* Projected places: highest total first, equal totals share a place */
+const projRank = E => { const S = E.filter(e => e.proj != null && e.full).sort((a, b) => b.proj - a.proj || a.name.localeCompare(b.name)); return S.map(e => ({ ...e, place: 1 + S.filter(x => x.proj > e.proj).length })); };
+const projRow = e => `<span class="num">${e.place}</span><span class="who"><b>${esc(e.name)}</b><small>${esc(e.owner)}</small></span><span class="worth"><b>${e.proj}</b><small>projected</small></span>`;
 const pastScore = a => a.vg ? `${a.vg[0]} with ${a.vg[1]} X${a.vg[1] === 1 ? "" : "'s"} at Vegas ${a.vg[2]}` : a.y ? `${a.y} in ${a.yy || ev.past[0].year}${a.yd ? ` (${esc(DIV[a.yd].name)})` : ""}` : "No past score";
+const projPlace = () => { if (locked() || !st.user) return ""; const R = projRank(st.entries), r = R.find(e => e.id === st.user.uid); return r && R.length > 1 ? `<p><b>Projected ${ord(r.place)}</b> of ${R.length} finished teams</p>` : ""; };
 /* Adds up the picks, and says how many are only an average */
 function teamProj() {
   const A = me.picks.map(id => BY[id]).filter(a => a && !a.out), K = A.filter(a => worth(a) != null), no = K.filter(a => a.p == null).length; if (!K.length) return "";
-  return `<p class="lbl">Team projection</p><div class="big">${teamSum()}</div>${no ? `<p>${no} pick${no > 1 ? "s have" : " has"} no past score, so ${no > 1 ? "they count" : "it counts"} as an average for the division</p>` : ""}`;
+  return `<p class="lbl">Team projection</p><div class="big">${teamSum()}</div>${projPlace()}${no ? `<p>${no} pick${no > 1 ? "s have" : " has"} no past score, so ${no > 1 ? "they count" : "it counts"} as an average for the division</p>` : ""}`;
 }
 function pool(divs, q) {
   const k = fold(q).trim(); return list.filter(a => (!divs || divs.includes(a.d)) && (!k || fold(a.n).includes(k)))
@@ -134,11 +146,13 @@ function archersView() {
   <div id="arows">${archerRows()}</div>`;
 }
 function standingsView() {
-  if (!locked()) { const E = [...st.entries].sort((a, b) => a.at - b.at);
-    return `<h2>Who's in</h2><p class="mut">${E.length} team${E.length === 1 ? "" : "s"} so far. Picks stay hidden until lineups lock ${lockWords()}.</p>
-    ${E.length ? `<ul class="list">${E.map(e => `<li><div><b>${esc(e.name)}</b><small>${esc(e.owner)}</small></div><small class="${e.full ? "ok" : "mut"}">${e.full ? "Lineup complete" : "Still picking"}</small></li>`).join("")}</ul>` : `<p class="empty">No teams yet. Be the first to enter.</p>`}`; }
-  const S = standings(st.teams, P, ev.captain), open = new Set([...document.querySelectorAll("details[data-t][open]")].map(d => d.dataset.t));
-  return `<h2>Standings</h2><p class="mut">Ties go to the team that was saved first. Tap a team to see its archers.</p>${S.length ? `<ol class="board">${S.map(t => `<li${st.user && t.id === st.user.uid ? ' class="me"' : ""}><details data-t="${esc(t.id)}"${open.has(t.id) ? " open" : ""}><summary><span class="num">${t.place}</span><span class="who"><b>${esc(t.name)}</b><small>${esc(t.owner)}</small></span><b class="pts">${n1(t.pts)}</b></summary>
+  if (!locked()) { const E = [...st.entries].sort((a, b) => a.at - b.at), R = projRank(E), rest = E.filter(e => !R.some(r => r.id === e.id)), mine = e => st.user && e.id === st.user.uid ? " me" : "";
+    return `<h2>Projected standings</h2><p class="mut">${E.length} team${E.length === 1 ? "" : "s"} so far. A team shows up here once it has all ${ev.slots.length} picks and a captain. Only projected totals are shown. Picks stay hidden until lineups lock ${lockWords()}.</p>
+    ${R.length ? `<ol class="board">${R.map(e => `<li class="still${mine(e)}">${projRow(e)}</li>`).join("")}</ol>` : E.length ? `<p class="empty">No projected totals yet.</p>` : `<p class="empty">No teams yet. Be the first to enter.</p>`}
+    ${rest.length ? `<h3>Also in</h3><ul class="list">${rest.map(e => `<li><div><b>${esc(e.name)}</b><small>${esc(e.owner)}</small></div><small class="${e.full ? "ok" : "mut"}">${e.full ? "Lineup complete" : "Still picking"}</small></li>`).join("")}</ul>` : ""}`; }
+  /* Between the lock and the first scores, teams are listed by projection */
+  const early = !Object.keys(P).length, S = early ? projRank(st.teams.map(t => ({ ...t, full: true, proj: sumOf(t) }))) : standings(st.teams, P, ev.captain), open = new Set([...document.querySelectorAll("details[data-t][open]")].map(d => d.dataset.t));
+  return `<h2>${early ? "Projected standings" : "Standings"}</h2><p class="mut">${early ? "Real points replace these projections when the first scores come in." : "Ties go to the team that was saved first."} Tap a team to see its archers.</p>${S.length ? `<ol class="board">${S.map(t => `<li${st.user && t.id === st.user.uid ? ' class="me"' : ""}><details data-t="${esc(t.id)}"${open.has(t.id) ? " open" : ""}><summary>${early ? projRow(t) : `<span class="num">${t.place}</span><span class="who"><b>${esc(t.name)}</b><small>${esc(t.owner)}</small></span><b class="pts">${n1(t.pts)}</b>`}</summary>
   <ul class="mini">${(t.picks || []).filter(Boolean).map(id => { const p = P[id], c = t.cap === id; return `<li><span>${c ? "<b>C</b> " : ""}${nm(id)} ${BY[id] ? tag(BY[id].d) : ""}<small>${p ? breakdown(p) : "No score yet"}</small></span><b>${p ? n1(p.tot * (c ? ev.captain : 1)) : 0}</b></li>`; }).join("")}</ul></details></li>`).join("")}</ol>` : `<p class="empty">No teams were entered.</p>`}`;
 }
 const matchCard = (m, act, tags) => `<div class="match">${[["a", m.seedA], ["b", m.seedB]].map(([k, sd]) => { const id = m[k], w = id && m.w === id, l = m.w && !w;
@@ -163,7 +177,7 @@ function talkView() {
 function rulesView() {
   const best = SC.qualDepth + SC.cutBonus + 3 * SC.elimWin + SC.finish[0];
   return `<div class="prose"><h2>How it works</h2>${ev.prize ? `<h3>Prizes</h3><p>${ev.free ? "This league is free to join. " : ""}${esc(ev.prize)}</p>` : ""}<h3>Pick ${ev.slots.length} archers</h3><ul>${ev.slots.map(s => `<li><b>${esc(s.label)}</b>${s.divs ? s.divs.length > 1 ? ": men's or women's division" : "" : ": any adult division"}</li>`).join("")}</ul>
-  <p>Anyone can pick the same archer. Choose one captain, whose points count ${ev.captain}×. Lineups lock ${lockWords()}, just as the first line starts shooting. Until then nobody else can see your picks, including the commissioner on this site.</p>
+  <p>Anyone can pick the same archer. Choose one captain, whose points count ${ev.captain}×. Lineups lock ${lockWords()}, just as the first line starts shooting. Until then nobody else can see your picks, including the commissioner on this site. Once your team is complete, everyone can see its projected total and projected place on the Standings tab.</p>
   <h3>Scoring</h3><table><tbody><tr><td>Qualifying rank in the division</td><td class="r">1st = ${SC.qualDepth}, 2nd = ${SC.qualDepth - 1} … ${SC.qualDepth}nd = 1</td></tr><tr><td>Makes the elimination cut</td><td class="r">+${SC.cutBonus}</td></tr><tr><td>Each elimination match won, byes included</td><td class="r">+${SC.elimWin}</td></tr><tr><td>Shoot-up finish: 1st / 2nd / 3rd</td><td class="r">+${SC.finish.join(" / +")}</td></tr></tbody></table>
   <p>The most one archer can score is ${best}, or ${n1(best * ev.captain)} as captain. Divisions with a 16-archer bracket have one fewer elimination round, so their best is ${best - SC.elimWin}.</p>
   <h3>Projections</h3><p>A projection is a rough guess at an archer's league points. We play out the tournament thousands of times, allowing for good and bad days, and average the points. Each archer's guess is based on the first of these we can find:</p>
@@ -297,7 +311,7 @@ document.addEventListener("click", async e => {
   else if (a === "contacts") store.contacts().then(c => { ui.contacts = c; render(true); }).catch(oops);
   else if (a === "rmteam") arm("rm" + id, () => store.removeTeam(id).catch(oops));
   else if (a === "wipe") store.wipe();
-  else if (a === "sim") { const T = fakeTeams(ev, list); if (st.mine) T.push(st.mine); store.load({ teams: T, entries: T.map(t => ({ id: t.id, name: t.name, owner: t.owner, at: t.at, full: teamProblems(t, ev, BY).length === 0 })), results: fakeResults(ev, list, i), game: { ...st.game, lock: i ? "locked" : "open" } }); toast(i ? "Practice results loaded" : "Practice teams loaded"); }
+  else if (a === "sim") { const T = fakeTeams(ev, list); if (st.mine) T.push(st.mine); store.load({ teams: T, entries: T.map(t => ({ id: t.id, name: t.name, owner: t.owner, at: t.at, full: teamProblems(t, ev, BY).length === 0, proj: sumOf(t) })), results: fakeResults(ev, list, i), game: { ...st.game, lock: i ? "locked" : "open" } }); toast(i ? "Practice results loaded" : "Practice teams loaded"); }
 });
 document.addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)), d = ui.cdiv; if (document.activeElement) document.activeElement.blur();

@@ -2,7 +2,7 @@
 import threading, http.server
 from playwright.sync_api import sync_playwright
 FAKE = r"""
-const W=window.__fb??={d:{},s:[],denied:[],auth:null,u:null};const now=()=>({toMillis:()=>Date.now()});
+const W=window.__fb??={d:{},s:[],denied:[],auth:null,u:null};const now=()=>{const t=Date.now();return{toMillis:()=>t}};
 const open=()=>{const g=W.d['games/lancaster-2027'];return g&&(g.lock=='open'||(g.lock=='auto'&&Date.now()<g.lockAt.toMillis()))};
 const snap=p=>({id:p.split('/').pop(),exists:()=>p in W.d,data:()=>W.d[p]});
 const kids=p=>Object.keys(W.d).filter(k=>k.startsWith(p+'/')&&!k.slice(p.length+1).includes('/'));
@@ -55,6 +55,13 @@ with sync_playwright() as p:
     assert not pg.locator("nav a[href='#commish']").count(); assert pg.input_value("#tname") == "", "previous user's draft leaked"
     pg.fill("#tname", "Second"); pg.wait_for_function("window.__fb.d['games/lancaster-2027/teams/p2']")
     assert not pg.evaluate("window.__fb.denied.length"), "asked for hidden picks before the lock"
+    # a complete team shares its projected total and nothing about its picks
+    full=pg.evaluate("""async()=>{const l=(await (await fetch('../data/lancaster-2027.json')).json()).list;return ['OP','WOP','MOP','OPEN','WO','BH','BB','WBB','LB','RC','WRC'].map(d=>l.find(a=>a.d===d&&a.p!=null).id)}""")
+    at=pg.evaluate("""p=>{const W=window.__fb,T=W.d['games/lancaster-2027/teams/p2'],E=W.d['games/lancaster-2027/entries/p2'];T.picks=p;T.cap=p[0];E.full=true;W.s.forEach(f=>f());return T.at.toMillis()}""", full)
+    pg.wait_for_function("window.__fb.d['games/lancaster-2027/entries/p2'].proj>0"); E=pg.evaluate("window.__fb.d['games/lancaster-2027/entries/p2']"); assert sorted(E)==['at','full','name','owner','proj'], E
+    assert pg.evaluate("window.__fb.d['games/lancaster-2027/teams/p2'].at.toMillis()")==at, "tiebreaker moved"
+    pg.click("nav a[href='#standings']"); pg.wait_for_selector(".board .still"); s=pg.inner_text("#main"); assert "Projected standings" in s and "Second" in s and str(E["proj"]) in s and "Also in" in s, s
+    assert not pg.evaluate("window.__fb.denied.length")
     # lock: everyone's picks appear, edits stop
     pg.evaluate("()=>{const g=window.__fb.d['games/lancaster-2027'];g.lock='locked';window.__fb.s.forEach(f=>f())}"); pg.keyboard.press("Tab"); pg.click("nav a[href='#standings']"); pg.wait_for_selector(".board li")
     assert pg.locator(".board > li").count() == 2; pg.click("nav a[href='#team']"); assert not pg.locator("[data-a=pick]").count() and not pg.locator("#tname").count()
