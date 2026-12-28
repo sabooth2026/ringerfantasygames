@@ -68,7 +68,7 @@ function teamView() {
     ${a ? `<b>${esc(a.n)}</b><small class="${a.out ? "warn" : "mut"}">${a.out ? "No longer registered. Pick someone else." : p ? breakdown(p) : `${pastScore(a)} · ${esc(a.t)} Eastern`}</small>` : L ? `<b class="mut">Empty</b>` : `<button class="btn ghost sm" data-a="pick" data-i="${i}">Choose archer</button>`}</div>
     ${a && any ? `<b class="pts">${p ? n1(p.tot * (c ? ev.captain : 1)) : 0}</b>` : a && a.p != null ? `<span class="proj"><b>${Math.round(a.p * (c ? ev.captain : 1))}</b><small>projected</small></span>` : ""}
     ${a && !L ? `<div class="acts"><button class="cbtn${c ? " on" : ""}" data-a="cap" data-i="${i}" aria-pressed="${!!c}" title="Captain scores ${ev.captain}×">C</button><button class="cbtn" data-a="drop" data-i="${i}" aria-label="Remove ${esc(a.n)}">✕</button></div>` : ""}</li>`; }).join("");
-  return `<div class="cols"><section><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>
+  return `${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>
   ${L ? "" : `<label class="tname">Team name<input id="tname" maxlength="40" value="${esc(me.name)}" placeholder="Name your team"></label>`}
   <ol class="roster">${rows}</ol></section>
   <aside><section class="card"><div class="big">${tot && any ? n1(tot.pts) : `${filled}/${ev.slots.length}`}</div><p>${tot && any ? `points · ${ord(tot.place)} of ${st.teams.length}` : "archers picked"}</p>${any ? "" : teamProj()}
@@ -133,7 +133,7 @@ function talkView() {
 }
 function rulesView() {
   const best = SC.qualDepth + SC.cutBonus + 3 * SC.elimWin + SC.finish[0];
-  return `<div class="prose"><h2>How it works</h2><h3>Pick ${ev.slots.length} archers</h3><ul>${ev.slots.map(s => `<li><b>${esc(s.label)}</b>${s.divs ? s.divs.length > 1 ? ": men's or women's division" : "" : ": any adult division"}</li>`).join("")}</ul>
+  return `<div class="prose"><h2>How it works</h2>${ev.prize ? `<h3>Prizes</h3><p>${ev.free ? "This league is free to join. " : ""}${esc(ev.prize)}</p>` : ""}<h3>Pick ${ev.slots.length} archers</h3><ul>${ev.slots.map(s => `<li><b>${esc(s.label)}</b>${s.divs ? s.divs.length > 1 ? ": men's or women's division" : "" : ": any adult division"}</li>`).join("")}</ul>
   <p>Anyone can pick the same archer. Choose one captain, whose points count ${ev.captain}×. Lineups lock ${lockWords()}, just as the first line starts shooting. Until then nobody else can see your picks, including the commissioner on this site.</p>
   <h3>Scoring</h3><table><tbody><tr><td>Qualifying rank in the division</td><td class="r">1st = ${SC.qualDepth}, 2nd = ${SC.qualDepth - 1} … ${SC.qualDepth}nd = 1</td></tr><tr><td>Makes the elimination cut</td><td class="r">+${SC.cutBonus}</td></tr><tr><td>Each elimination match won, byes included</td><td class="r">+${SC.elimWin}</td></tr><tr><td>Shoot-up finish: 1st / 2nd / 3rd</td><td class="r">+${SC.finish.join(" / +")}</td></tr></tbody></table>
   <p>The most one archer can score is ${best}, or ${n1(best * ev.captain)} as captain. Divisions with a 16-archer bracket have one fewer elimination round, so their best is ${best - SC.elimWin}.</p>
@@ -159,7 +159,7 @@ function pasteCard() {
 function checkAll(text) {
   const R = parseIanseo(text, DIV), codes = CODES.filter(c => R.divs[c]);
   if (!codes.length) return { k: "all", err: "No qualification scores found. Open the page that lists every division's scores, select all, and copy it again." };
-  const want = +ev.title[1]; if (R.year && R.year !== want && !DEMO) return { k: "all", err: `That's the ${R.year} results page. This league is for ${want}, so nothing was changed.` };
+  const want = ev.year; if (R.year && R.year !== want && !DEMO) return { k: "all", err: `That's the ${R.year} results page. This league is for ${want}, so nothing was changed.` };
   const divs = codes.map(d => { const cur = st.results[d] || {}, { arrows, rows } = R.divs[d];
     if (cur.seeds) return { d, skip: "Bracket already started" }; if (!rows.length) return { d, skip: "No scores yet" };
     return { d, arrows, ...matchDivision(rows, d, list, cur.alias) }; });
@@ -288,7 +288,7 @@ document.addEventListener("focusout", () => setTimeout(() => { if (waiting) rend
 addEventListener("hashchange", () => { if (route() !== "archers") ui.slot = null; ui.armed = ""; render(true); });
 setInterval(() => { if (st) head(); }, 30000);
 
-document.title = `${ev.name} fantasy league · Ringer Fantasy Games`;
+document.title = `${ev.title.join(" ")} · Ringer Fantasy Games`;
 $("#title").innerHTML = `${esc(ev.title[0])} <span>${esc(ev.title[1])}</span>`; $("#legal").textContent = "Fan-run fantasy league. " + (ev.disclaimer || "");
 try { const r = await (await fetch(new URL("../" + ev.roster, import.meta.url))).json(); base = r.list; archersView.pulled = r.pulled; } catch (e) { console.warn("archer list", e); }
 try { store = await (DEMO ? demoStore : liveStore)(LID, ev, s => { if (store) changed(s); }); changed(store.st); }

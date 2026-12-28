@@ -37,7 +37,8 @@ export const SCORING = {
 
 export const EVENTS = {
   "lancaster-2027": {
-    status: "ready", name: "2027 Lancaster Archery Classic", title: ["Lancaster", "2027"],
+    status: "ready", name: "2027 Lancaster Archery Classic", year: 2027, title: ["2027 Lancaster Classic", "Fantasy League"],
+    free: true, prize: "The top 3 teams win free SpiderSilk Bow Strings.",
     blurb: "From pros to barebow to longbow, every adult division is in play.",
     steps: [["Fill nine spots", "Two pros, two barebow, two open, one Olympic recurve and two from any adult division."],
             ["Choose a captain", "Your captain's points count one and a half times."],
@@ -69,7 +70,7 @@ export const EVENTS = {
   /* Vegas needs its own scoring before it can open: three days of 300, many archers tied on a
      perfect 900, and a shoot-off. Divisions, roster spots and lock time come with it. */
   "vegas-2027": {
-    status: "soon", name: "The Vegas Shoot 2027", title: ["Vegas", "2027"],
+    status: "soon", name: "The Vegas Shoot 2027", year: 2027, title: ["2027 Vegas Shoot", "Fantasy League"],
     blurb: "Three days of shooting, then a shoot-off for the title.",
     where: "Las Vegas, Nevada", dates: "March 11–14, 2027", endsAt: "2027-03-14T23:59:00-07:00",
     official: "https://www.thevegasshoot.com/",
