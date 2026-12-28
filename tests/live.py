@@ -93,7 +93,7 @@ with sync_playwright() as p:
     who("ann", "team"); assert "Challenge your friends" in pg.inner_text(".promo"); pg.click(".promo .btn"); pg.wait_for_selector("#showstart"); pg.wait_for_timeout(100); assert pg.evaluate("document.activeElement.name") == "n"; pg.click("nav a[href='#showdowns']"); pg.click("[data-a=shows]")
     assert "not in one yet" in pg.inner_text("#main")
     pg.click("[data-v=start]"); pg.fill("#showstart input", "Booth Family showdown"); assert "Booth Family Showdown" in pg.inner_text("#showas"); pg.click("#showstart button"); pg.wait_for_selector(".code")
-    code = pg.inner_text(".code"); pg.click("[data-a=showsend]"); pg.wait_for_timeout(100); clip = pg.evaluate("navigator.clipboard.readText()"); assert code in clip and clip.endswith("/showdown/#join/" + code), clip
+    code = pg.inner_text(".code"); pg.click("[data-a=showsend]"); pg.wait_for_timeout(100); clip = pg.evaluate("navigator.clipboard.readText()"); assert code in clip and clip.endswith("/invite/#join/" + code), clip
     p2 = c.new_page(); p2.goto(clip[clip.index("http"):], wait_until="commit"); p2.wait_for_url("**/lancaster-2027/#join/" + code); p2.close()
     # a friend opens the link signed out, signs in there, and joins
     pg.click("[data-a=signout]"); pg.evaluate("h=>location.hash=h", "join/" + code); pg.wait_for_selector("text=You're invited to the Booth Family Showdown"); assert "Sign in below" in pg.inner_text("#main")

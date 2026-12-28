@@ -274,7 +274,7 @@ function showStrip() {
   if (st.shows.length) return `<section class="strip"><div class="hrow"><h2>Your Showdowns</h2>${showBtn("Create another", "ghost sm")}</div>${showRows()}</section>`;
   return st.showsReady ? `<section class="promo"><div><h2><i>New</i> Challenge your friends</h2><p>Create a Showdown, text them the link, and see who picked best.</p></div><div class="acts">${showBtn("Create a Showdown")}<button class="link" data-a="showform" data-v="code">Got a code? Join one</button></div></section>` : "";
 }
-const inviteText = s => `Join my Fantasy Showdown for the ${ev.title[0]}. Tap the link or use code ${s.code}.`, inviteUrl = s => DEMO ? `${location.origin}${location.pathname}?demo=1#join/${s.code}` : `${new URL("../showdown/", location.href).href.split(/[?#]/)[0]}#join/${s.code}`   /* its own address, so the link shows the Showdown picture */;
+const inviteText = s => `You're invited to the ${s.name} Showdown for the ${ev.title[0]}. Tap the link or use code ${s.code}.`, inviteUrl = s => DEMO ? `${location.origin}${location.pathname}?demo=1#join/${s.code}` : `${new URL("../invite/", location.href).href.split(/[?#]/)[0]}#join/${s.code}`   /* its own address, so the link shows the invitation picture */;
 const back = `<p><button class="link" data-a="shows">← Your Showdowns</button></p>`, inviteCode = () => location.hash.startsWith("#join/") ? cleanCode(location.hash.slice(6)) || "bad" : "";
 function showsView() {
   const code = inviteCode(), s = st.shows.find(x => x.id === ui.sd);
