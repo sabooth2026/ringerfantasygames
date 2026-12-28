@@ -12,6 +12,8 @@ with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1280, "height": 900}); pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.route("**/fonts.g*/**", lambda r: r.abort())
     pg.goto(U); pg.screenshot(path=out + "/home.png", full_page=True)
+    assert "Make your picks" in pg.inner_text("#home") and "Vegas" in pg.inner_text("#home")
+    pg.goto(U + "?on=2027-01-29"); pg.screenshot(path=out + "/home-vegas.png", full_page=True); assert "Picks aren't open yet" in pg.inner_text(".event") and pg.locator("a[href='lancaster-2027/#standings']").count()
     L = U + "lancaster-2027/?demo=1"; pg.goto(L); pg.wait_for_selector(".slot")
     pg.fill("#tname", "Test <b>Team</b>")
     for i in range(7):

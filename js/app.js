@@ -4,7 +4,8 @@ import { fold, parseRegistrations, mergeRoster, parseScores } from "./import.js"
 import { liveStore, demoStore, isLocked } from "./store.js";
 import { fakeTeams, fakeResults } from "./demo.js";
 
-const LID = document.documentElement.dataset.league, ev = EVENTS[LID], DIV = ev.divisions, SC = ev.scoring, CODES = Object.keys(DIV);
+/* The league is the folder name, so a new league page is a copy of this folder */
+const LID = location.pathname.split("/").filter(x => x && x !== "index.html").pop(), ev = EVENTS[LID], DIV = ev.divisions, SC = ev.scoring, CODES = Object.keys(DIV);
 const DEMO = new URLSearchParams(location.search).has("demo"), DRAFT = `rfg-draft:${DEMO ? "demo:" : ""}${LID}`;
 const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const n1 = x => Number.isInteger(x) ? String(x) : x.toFixed(1), ord = n => n + (["th", "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10] || "th");
@@ -12,7 +13,7 @@ const TABS = [["team", "My Team"], ["archers", "Archers"], ["standings", "Standi
 const BLANK = () => ({ name: "", picks: ev.slots.map(() => null), cap: null });
 
 let store, st, base = [], list = [], BY = {}, P = {}, owned = {}, me = BLANK(), dirty = false, saving = false, note = "", seen = "", saveT;
-let ui = { div: "OP", q: "", adiv: "", show: 100, slot: null, authUp: false, cdiv: "OP", preview: null, order: null, contacts: null, armed: "" };
+let ui = { div: Object.keys(DIV)[0], q: "", adiv: "", show: 100, slot: null, authUp: false, cdiv: Object.keys(DIV)[0], preview: null, order: null, contacts: null, armed: "" };
 try { me = { ...me, ...JSON.parse(localStorage.getItem(DRAFT) || "{}") }; } catch {}
 if (!Array.isArray(me.picks) || me.picks.length !== ev.slots.length) me = BLANK();
 
@@ -116,7 +117,7 @@ function resultsView() {
   return `<h2>Results</h2>${chips("div", d)}<h3>${esc(DIV[d].name)}</h3>
   ${D.su ? `<h4 class="sec">Shoot-up finals</h4>${D.su.place.length ? `<p class="podium">${D.su.place.map((id, i) => `<span><small>${ord(i + 1)}</small><b>${nm(id)}</b></span>`).join("")}</p>` : ""}${shootView(D)}` : ""}
   ${D.br ? `<details${D.su ? "" : " open"}><summary>Elimination matches</summary>${bracketView(D)}</details>` : ""}
-  ${D.rank.length ? `<h4 class="sec">Qualifying</h4><p class="mut">${D.br ? "" : "Provisional until the bracket is set. "}Top ${D.cut} advance.</p><table><thead><tr><th>Rank</th><th>Archer</th><th class="r">Score</th><th class="r">11s</th></tr></thead><tbody>${D.rank.slice(0, D.cut + 10).map(r => `<tr${r.rank > D.cut ? ' class="under"' : ""}><td>${r.rank}</td><td>${nm(r.id)}${me.picks.includes(r.id) ? ' <span class="ok">★</span>' : ""}</td><td class="r">${r.s}</td><td class="r">${r.x || ""}</td></tr>`).join("")}</tbody></table>` : `<p class="empty">No scores yet for this division. Qualifying starts Thursday, January 21.</p>`}`;
+  ${D.rank.length ? `<h4 class="sec">Qualifying</h4><p class="mut">${D.br ? "" : "Provisional until the bracket is set. "}Top ${D.cut} advance.</p><table><thead><tr><th>Rank</th><th>Archer</th><th class="r">Score</th><th class="r">11s</th></tr></thead><tbody>${D.rank.slice(0, D.cut + 10).map(r => `<tr${r.rank > D.cut ? ' class="under"' : ""}><td>${r.rank}</td><td>${nm(r.id)}${me.picks.includes(r.id) ? ' <span class="ok">★</span>' : ""}</td><td class="r">${r.s}</td><td class="r">${r.x || ""}</td></tr>`).join("")}</tbody></table>` : `<p class="empty">No scores yet for this division. Qualifying starts ${esc(ev.firstDay)}.</p>`}`;
 }
 function talkView() {
   return `<h2>League talk</h2>${st.user ? `<form id="post"><textarea name="t" maxlength="280" rows="3" required aria-label="Your message" placeholder="Say something to the league"></textarea><button class="btn sm">Post</button></form>` : `<p class="note">Sign in on <a href="#team">My Team</a> to post.</p>`}
@@ -135,7 +136,7 @@ function rulesView() {
 }
 function commishView() {
   if (!st.commish) return `<h2>Commissioner</h2><p class="empty">Sign in with a commissioner account to set up the league and enter results.</p>${st.user ? "" : signIn()}`;
-  const d = ui.cdiv, D = divResult(st.results[d], DIV[d]), g = st.game, local = new Date(lockMs() - 6 * 36e5).toISOString().slice(0, 16);
+  const d = ui.cdiv, D = divResult(st.results[d], DIV[d]), g = st.game, local = new Date(lockMs()).toLocaleString("sv-SE", { timeZone: "America/Chicago" }).replace(" ", "T").slice(0, 16);
   const full = st.entries.filter(e => e.full).length, order = ui.order && ui.order.d === d ? ui.order.ids : D.raw.fin || suggestFinalists(D);
   const arm = (k, label, cls = "ghost") => `<button class="btn sm ${ui.armed === k ? "danger" : cls}" data-a="${k}">${ui.armed === k ? "Tap again to confirm" : label}</button>`;
   return `<h2>Commissioner</h2>
@@ -222,8 +223,8 @@ document.addEventListener("submit", async e => {
   if (f.id === "emailform") { ui.authUp = true; const up = e.submitter && e.submitter.name === "up"; (up ? store.emailUp(v.e.trim(), v.p, v.n.trim()) : store.emailIn(v.e.trim(), v.p)).catch(authErr); }
   else if (f.id === "post") { const t = v.t.trim(); if (t) store.post(t).then(() => { f.reset(); render(true); }).catch(oops); }
   else if (!st.commish) return;
-  else if (f.id === "game") { /* Central is UTC-6 in January; work out the offset for the chosen date */
-    const guess = Date.parse(v.at + ":00Z"), off = guess - Date.parse(new Date(guess).toLocaleString("sv-SE", { timeZone: "America/Chicago" }).replace(" ", "T") + "Z"); store.setGame({ lockAt: guess + off, lock: v.lock }).then(() => toast("League saved")).catch(oops); }
+  else if (f.id === "game") { /* Central time, allowing for daylight saving on the chosen date */
+    const guess = Date.parse(v.at + ":00Z"), off = guess - Date.parse(new Date(guess).toLocaleString("sv-SE", { timeZone: "America/Chicago" }).replace(" ", "T") + "Z"); store.setGame({ lockAt: guess + off, lock: v.lock, picks: ev.slots.length }).then(() => toast("League saved")).catch(oops); }
   else if (f.id === "roster") { const { list: fresh } = parseRegistrations(v.t, DIV), m = mergeRoster(list, fresh), now = list.filter(a => !a.out).length;
     const ok = fresh.length > 20 && fresh.length > now * .7; ui.preview = { k: "roster", ok, list: m.list, msg: ok ? `Found ${fresh.length} archers: ${m.added} new, ${m.removed} no longer registered.` : `Found only ${fresh.length} archers, against ${now} now. That looks like part of the page, so nothing was changed. Copy the whole page and try again.` }; render(true); }
   else if (f.id === "scores") { const r = parseScores(v.t, list.filter(a => a.d === d), ev.maxScore), n = Object.keys(r.q).length;
@@ -239,6 +240,8 @@ document.addEventListener("focusout", () => setTimeout(() => { if (waiting) rend
 addEventListener("hashchange", () => { if (route() !== "archers") ui.slot = null; ui.armed = ""; render(true); });
 setInterval(() => { if (st) head(); }, 30000);
 
+document.title = `${ev.name} fantasy league · Ringer Fantasy Games`;
+$("#title").innerHTML = `${esc(ev.title[0])} <span>${esc(ev.title[1])}</span>`; $("#legal").textContent = "Fan-run fantasy league. " + (ev.disclaimer || "");
 try { const r = await (await fetch(new URL("../" + ev.roster, import.meta.url))).json(); base = r.list; archersView.pulled = r.pulled; } catch (e) { console.warn("archer list", e); }
 try { store = await (DEMO ? demoStore : liveStore)(LID, ev, s => { if (store) changed(s); }); changed(store.st); }
 catch (e) { console.warn(e); $("#main").innerHTML = `<p class="note">Can't reach the league right now. Check your connection and reload.</p>`; }

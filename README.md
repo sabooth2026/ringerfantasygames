@@ -17,8 +17,17 @@ Hosted on GitHub Pages; sign-ins and data live in the existing Firebase project 
 
 Practice mode, with make-believe teams and random scores kept in one browser: `/lancaster-2027/?demo=1`
 
+## Adding a tournament
+The front page features the current big tournament and switches to the next one 3 days after it ends. Finished leagues move to Past leagues and stay online.
+1. In `js/events.js`, fill in the event: divisions, roster spots (any number up to 12), scoring, lock time, archer list file and front page wording. For a club or just-for-fun game, add `local: true`.
+2. Copy the `lancaster-2027` folder and name it after the event's id (for example `vegas-2027`). Update the title and description at the top of its `index.html`, which link previews use.
+3. Set its status to `ready`, then open the league on its Commissioner tab.
+
+The database rules cover every league, so they don't need changing again. Vegas also needs its own scoring in `js/engine.js` first.
+A game with no bracket works too: skip the bracket and only qualifying rank counts.
+
 ## Files
 - `js/events.js`: league settings (divisions, cuts, roster spots, points, lock time). Add the next event here.
-- `js/engine.js`: scoring. `js/import.js`: reads pasted lists and scores. `js/store.js`: database. `js/app.js`: pages.
+- `js/home.js`: front page. `js/engine.js`: scoring. `js/import.js`: reads pasted lists and scores. `js/store.js`: database. `js/app.js`: pages.
 - `data/lancaster-2027.json`: starting archer list. A list saved on the Commissioner tab replaces it.
 - Tests: `npm test`, `python3 tests/browser.py`, `python3 tests/live.py` (the last one uses a stand-in for Firebase and doesn't test the real rules).

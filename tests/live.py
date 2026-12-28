@@ -35,6 +35,7 @@ with sync_playwright() as p:
     pg.click("nav a[href='#commish']"); assert pg.input_value("#game input") == "2027-01-21T11:00"; pg.click("#game button")
     pg.wait_for_function("window.__fb.d['games/lancaster-2027/teams/boss']")
     at = pg.evaluate("window.__fb.d['games/lancaster-2027'].lockAt.toMillis()"); assert at == 1800550800000, at
+    assert pg.evaluate("window.__fb.d['games/lancaster-2027'].picks") == 7
     assert pg.evaluate("window.__fb.d['games/lancaster-2027/teams/boss'].name") == "Draft Team"
     # partial page paste must not wipe the list
     pg.fill("#roster textarea", "Open Pro\nAshley, Jordan\nFriday, 12:00 PM"); pg.click("#roster button"); assert "nothing was changed" in pg.inner_text(".note")

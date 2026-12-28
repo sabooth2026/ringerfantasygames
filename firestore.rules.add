@@ -1,4 +1,4 @@
-    // ---- ringerfantasygames.com: leagues for outside events (Lancaster and others) ----
+    // ---- ringerfantasygames.com: leagues for outside events (Lancaster, Vegas, local games) ----
     // Paste this inside "match /databases/{database}/documents { ... }", next to the other
     // match blocks. It uses the isCommish() function already in these rules and changes nothing else.
     match /games/{gid} {
@@ -11,9 +11,10 @@
 
       allow read: if true;
       allow create, update: if isCommish()
-        && request.resource.data.keys().hasOnly(['lock', 'lockAt'])
+        && request.resource.data.keys().hasOnly(['lock', 'lockAt', 'picks'])
         && request.resource.data.lock in ['auto', 'open', 'locked']
-        && request.resource.data.lockAt is timestamp;
+        && request.resource.data.lockAt is timestamp
+        && request.resource.data.picks is int && request.resource.data.picks > 0 && request.resource.data.picks <= 12;
 
       // Archer list and results
       match /data/{id} {
@@ -28,7 +29,7 @@
         allow create, update: if mine(uid) && picksOpen()
           && request.resource.data.keys().hasOnly(['name', 'picks', 'cap', 'owner', 'at'])
           && shortText(request.resource.data.name, 40) && shortText(request.resource.data.owner, 60)
-          && request.resource.data.picks is list && request.resource.data.picks.size() == 7
+          && request.resource.data.picks is list && request.resource.data.picks.size() == game().picks
           && (request.resource.data.cap == null || request.resource.data.cap in request.resource.data.picks)
           && request.resource.data.at == request.time;
         allow delete: if isCommish();

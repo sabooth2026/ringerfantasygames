@@ -1,4 +1,9 @@
-/* Events and leagues. Add the next event here; nothing else needs to change. */
+/* Every tournament, in one list. The front page features the current one, switches to the next
+   by itself a few days after it ends (HOLD_DAYS), and moves finished ones to Past leagues.
+   status "ready" = the league page exists; "soon" = announced on the front page only.
+   local: true = a club or just-for-fun game. It gets its own "Local games" section and never
+   takes the featured spot from a big tournament. */
+export const HOLD_DAYS = 3;
 
 /* cut = archers who reach the elimination bracket, finalists = archers in the shoot-up.
    Source: 2027 Classic rulebook, section 9.2 (cuts) and chapter 12 (finals).
@@ -32,7 +37,12 @@ export const SCORING = {
 
 export const EVENTS = {
   "lancaster-2027": {
-    name: "2027 Lancaster Archery Classic", short: "Lancaster 2027",
+    status: "ready", name: "2027 Lancaster Archery Classic", title: ["Lancaster", "2027"],
+    blurb: "From pros to barebow to longbow, every adult division is in play.",
+    steps: [["Fill seven spots", "Two pros, two barebow, one Olympic recurve and two from any adult division."],
+            ["Choose a captain", "Your captain's points count one and a half times."],
+            ["Follow the climb", "Score for qualifying rank, bracket wins and the shoot-up finals."]],
+    firstDay: "Thursday, January 21",
     where: "Spooky Nook Sports, Manheim, Pennsylvania", dates: "January 21–24, 2027",
     lockAt: "2027-01-21T11:00:00-06:00",   /* noon Eastern, first qualifying line */
     endsAt: "2027-01-24T23:59:00-05:00",
@@ -52,5 +62,28 @@ export const EVENTS = {
     registrations: "https://www.lancasterarcheryacademy.com/events/tournaments/2027-lancaster-archery-classic/registrations",
     disclaimer: "Not affiliated with or endorsed by Lancaster Archery Supply or the Lancaster Archery Classic.",
   },
+  /* Vegas needs its own scoring before it can open: three days of 300, many archers tied on a
+     perfect 900, and a shoot-off. Divisions, roster spots and lock time come with it. */
+  "vegas-2027": {
+    status: "soon", name: "The Vegas Shoot 2027", title: ["Vegas", "2027"],
+    blurb: "Three days of shooting, then a shoot-off for the title.",
+    where: "Las Vegas, Nevada", dates: "March 11–14, 2027", endsAt: "2027-03-14T23:59:00-07:00",
+    official: "https://www.thevegasshoot.com/",
+    disclaimer: "Not affiliated with or endorsed by the NFAA or The Vegas Shoot.",
+  },
 };
-export const CURRENT = "lancaster-2027";
+
+/* Finished leagues that live on another site */
+export const ARCHIVE = [{ name: "2026 Texas Ringer", dates: "December 4–6, 2026", endsAt: "2026-12-06T23:59:00-06:00", url: "https://texasringer.live/fantasy/?league=ringer-2026#standings" }];
+
+/* What the front page shows at a given moment */
+export function lineup(events, archive, now) {
+  const over = e => now > Date.parse(e.endsAt), gone = e => now > Date.parse(e.endsAt) + HOLD_DAYS * 864e5;
+  const phase = e => over(e) ? "final" : e.status !== "ready" ? "soon" : now < Date.parse(e.lockAt) ? "open" : "live";
+  const E = Object.entries(events).map(([id, e]) => ({ id, ...e, phase: phase(e) })).sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt));
+  const big = E.filter(e => !e.local), live = big.filter(e => !gone(e)), done = E.filter(e => over(e) && e.status === "ready").reverse();
+  const main = live[0] || done.find(e => !e.local) || null, local = E.filter(e => e.local && !gone(e));
+  const past = [...done.filter(e => e !== main && !local.includes(e)).map(e => ({ name: e.name, dates: e.dates, endsAt: e.endsAt, url: e.id + "/#standings" })), ...archive]
+    .sort((a, b) => Date.parse(b.endsAt) - Date.parse(a.endsAt));
+  return { main, next: live.slice(1), local, past };
+}

@@ -52,7 +52,7 @@ export async function liveStore(lid, ev, onChange) {
     /* Reads the newest copy first, so two people entering results don't overwrite each other */
     mutateDiv: (div, fn) => F.runTransaction(db, async tx => { const r = doc("data", "r_" + div), s = await tx.get(r); tx.set(r, fn(s.exists() ? s.data() : {})); }),
     saveRoster: r => F.setDoc(doc("data", "roster"), { json: JSON.stringify(r), at: F.serverTimestamp() }),
-    setGame: g => F.setDoc(doc(), { ...(g.lockAt ? { lockAt: F.Timestamp.fromMillis(g.lockAt) } : {}), lock: g.lock || "auto" }, { merge: true }),
+    setGame: g => F.setDoc(doc(), { ...(g.lockAt ? { lockAt: F.Timestamp.fromMillis(g.lockAt) } : {}), lock: g.lock || "auto", picks: g.picks }, { merge: true }),
     post: text => F.addDoc(col("posts"), { uid: st.user.uid, name: st.user.name, text, at: F.serverTimestamp() }),
     delPost: id => F.deleteDoc(doc("posts", id)),
     async removeTeam(id) { const b = F.writeBatch(db); ["teams", "entries", "contacts"].forEach(c => b.delete(doc(c, id))); await b.commit(); },
