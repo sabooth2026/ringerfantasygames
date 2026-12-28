@@ -7,7 +7,10 @@ import { key } from "./import.js"; import { seedOrder } from "./engine.js";
    959 archers, correlation .74 with the qualifying and cut points they really earned. */
 const MAX = 660, FORM = .18, LUCK = 1.2;
 /* Scores carry over between divisions that shoot the same kind of bow */
-const STYLE = { OP: "open", WOP: "open", MOP: "open", OPEN: "open", WO: "open", MO: "open", WMO: "open", SO: "open", BH: "bh", WBH: "bh", RC: "rc", WRC: "rc", MRC: "rc", BB: "bb", WBB: "bb", LB: "lb" };
+const STYLE = { OP: "open", WOP: "open", MOP: "open", OPEN: "open", WO: "open", MO: "open", WMO: "open", SO: "open", BH: "bh", WBH: "bh", RC: "rc", WRC: "rc", MRC: "rc", BB: "bb", WBB: "bb", LB: "lb",
+  V_open: "open", V_bh: "bh", V_rc: "rc", V_bb: "bb" };   /* The Vegas Shoot, already turned into a Lancaster-style score */
+/* One entry of an event's "past" list, with its file loaded, in the shape addProjections wants */
+export const pastScores = (x, data) => ({ year: x.year, vegas: !!x.vegas, scores: x.vegas ? data[x.year].map(([n, d, s, t, xs]) => ({ n, d, s, vg: [t, xs] })) : data });
 const nameKey = n => key(n).replace(/\b(jr|sr|ii|iii|iv)\b/g, "").trim().split(/\s+/).sort().join(" ");
 const median = L => { const s = [...L].sort((a, b) => a - b); return s[s.length >> 1]; };
 
@@ -18,10 +21,13 @@ export function lastYear(list, scores, unclear = new Set()) {
   const mid = Object.fromEntries(Object.entries(byDiv).map(([d, L]) => [d, median(L)]));
   const S = new Map(), count = {}, out = {};
   for (const r of scores) if (r.s >= .6 * mid[r.d]) { const k = nameKey(r.n) + "|" + STYLE[r.d]; S.has(k) ? S.get(k).push(r) : S.set(k, [r]); }   /* far below the field = didn't finish */
+  /* Someone may leave out a middle name or second surname in one place: same first name, and every word of the shorter name is in the longer */
+  const words = n => key(n).replace(/\b(jr|sr|ii|iii|iv)\b/g, "").trim().split(/\s+/), taken = new Set(list.map(a => nameKey(a.n) + "|" + STYLE[a.d])), long = [...S].filter(([k]) => !taken.has(k)).map(([k, v]) => [v[0].n, STYLE[v[0].d], v]);
+  const loose = a => { const t = words(a.n), m = long.filter(([n, st]) => { if (st !== STYLE[a.d]) return false; const u = words(n), [x, y] = t.length < u.length ? [t, u] : [u, t]; return x.length > 1 && x.length < y.length && t[0] === u[0] && x.every(w => y.includes(w)); }); return m.length === 1 ? m[0][2] : []; };
   for (const a of list) if (!a.out) { const k = nameKey(a.n) + "|" + a.d; count[k] = (count[k] || 0) + 1; }
   for (const a of list) { if (a.out) continue; if (count[nameKey(a.n) + "|" + a.d] > 1) { unclear.add(a.id); continue; }
-    const h = S.get(nameKey(a.n) + "|" + STYLE[a.d]) || [], same = h.filter(r => r.d === a.d), use = same.length ? same : h;
-    if (use.length === 1) out[a.id] = { s: use[0].s, d: use[0].d }; else if (use.length) unclear.add(a.id); }
+    const h = S.get(nameKey(a.n) + "|" + STYLE[a.d]) || loose(a), same = h.filter(r => r.d === a.d), use = same.length ? same : h;
+    if (use.length === 1) out[a.id] = { s: use[0].s, d: use[0].d, ...(use[0].vg ? { vg: use[0].vg } : {}) }; else if (use.length) unclear.add(a.id); }
   return out;
 }
 
@@ -51,15 +57,19 @@ export function simulate(field, pastDrops, div, sc, runs, rnd) {
   return Array.from(tot, x => x / runs);
 }
 
+/* Vegas scores give vg [score, X's, year] in place of y. Archers with no usable score get g, the average points of everyone like them
+   in the division, in place of p, so the page can show it as an average and not as a projection. */
 /* Adds y (past score), yy (its year, when it isn't last year's), yd (its division, when different) and p (projected points).
    years: [{ year, scores }], newest first */
 export function addProjections(list, years, divisions, sc, runs = 3000) {
-  let z = 20270121; const rnd = () => (z = (z * 48271) % 2147483647) / 2147483647, past = {}, unclear = new Set(), scores = years[0].scores, P = {};
+  let z = 20270121; const rnd = () => (z = (z * 48271) % 2147483647) / 2147483647, past = {}, unclear = new Set(), scores = years[0].scores, P = {}, G = {};
   years.forEach(({ year, scores: S }, i) => { const u = new Set(unclear), got = lastYear(list, S, unclear); for (const [id, r] of Object.entries(got)) if (!past[id] && !u.has(id)) past[id] = { ...r, year, old: i > 0 }; });
   for (const [code, div] of Object.entries(divisions)) {
     const A = list.filter(a => a.d === code && !a.out); if (A.length < 2) continue;
     const drops = scores.filter(r => r.d === code).map(r => MAX - r.s), mid = median(drops.length ? drops : [60]), ok = drops.filter(x => MAX - x >= .6 * (MAX - mid));
     simulate(A.map(a => past[a.id] || null), ok.length ? ok : [60], div, sc, runs, rnd).forEach((v, i) => { P[A[i].id] = v; });
+    const U = A.filter(a => !past[a.id]), g = U.reduce((n, a) => n + P[a.id], 0) / U.length; U.forEach(a => { G[a.id] = Math.round(g * 10) / 10; });
   }
-  return list.map(({ y, yy, yd, p, ...a }) => past[a.id] && P[a.id] != null ? { ...a, y: past[a.id].s, ...(past[a.id].old ? { yy: past[a.id].year } : {}), ...(past[a.id].d !== a.d ? { yd: past[a.id].d } : {}), p: Math.round(P[a.id] * 10) / 10 } : a);
+  return list.map(({ y, yy, yd, p, vg, g, ...a }) => { const h = past[a.id]; if (!h || P[a.id] == null) return G[a.id] != null ? { ...a, g: G[a.id] } : a;
+    const from = h.vg ? { vg: [...h.vg, h.year] } : { y: h.s, ...(h.old ? { yy: h.year } : {}), ...(h.d !== a.d ? { yd: h.d } : {}) }; return { ...a, ...from, p: Math.round(P[a.id] * 10) / 10 }; });
 }
