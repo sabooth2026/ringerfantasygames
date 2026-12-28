@@ -13,9 +13,15 @@ test("matching: accents, suffixes, other division of the same bow, and what to l
   const L = [["1", "Staš Modic", "OP"], ["2", "David Catalano", "MO"], ["3", "Bo Hunt", "OPEN"], ["4", "Jo Twin", "OPEN"], ["5", "Al Quit", "MO"], ["6", "Mo Move", "MO"]].map(([id, n, d]) => ({ id, n, d }));
   assert.deepEqual(lastYear(L, sc), { 1: { s: 650, d: "OP" }, 2: { s: 623, d: "MO" }, 6: { s: 641, d: "OPEN" } });
 });
+test("an older year only fills gaps, and never an unclear name", () => {
+  const L = [["1", "A One"], ["2", "B Two"], ["3", "C Three"], ["4", "D Four"]].map(([id, n]) => ({ id, n, d: "MO" }));
+  const now = [["A One", 630], ["C Three", 620], ["C Three", 610], ["E", 600], ["F", 605]].map(([n, s]) => ({ n, d: "MO", s })), old = [["A One", 500], ["B Two", 625], ["C Three", 615]].map(([n, s]) => ({ n, d: "MO", s }));
+  const r = addProjections(L, [{ year: 2026, scores: now }, { year: 2025, scores: old }], { MO: D.MO }, S, 50);
+  assert.deepEqual(r.map(a => [a.y, a.yy]), [[630, undefined], [625, 2025], [undefined, undefined], [undefined, undefined]]);
+});
 test("published list: spot checks against the official 2026 results", () => {
   const { list } = JSON.parse(fs.readFileSync(new URL("../data/lancaster-2027.json", import.meta.url))), by = n => list.find(a => a.n === n);
   assert.equal(by("Mike Schloesser").y, 659); assert.equal(by("Ava Jones").y, 556); assert.equal(by("Drew Hortman").y, 655); assert.equal(by("Casey Kaufhold").y, 607);
-  assert.equal(by("Kolby Hanley").p, undefined); assert.ok(list.every(a => (a.p == null) === (a.y == null)));
-  const ev = EVENTS["lancaster-2027"], sc = JSON.parse(fs.readFileSync(new URL("../" + ev.pastScores, import.meta.url))); assert.deepEqual(addProjections(list, sc, ev.divisions, ev.scoring), list);
+  assert.ok(list.every(a => (a.p == null) === (a.y == null)));
+  const ev = EVENTS["lancaster-2027"], Y = ev.past.map(x => ({ year: x.year, scores: JSON.parse(fs.readFileSync(new URL("../" + x.file, import.meta.url))) })); assert.deepEqual(addProjections(list, Y, ev.divisions, ev.scoring), list);
 });

@@ -13,7 +13,7 @@ const TABS = [["team", "My Team"], ["archers", "Archers"], ["standings", "Standi
 const BLANK = () => ({ name: "", picks: ev.slots.map(() => null), cap: null });
 
 let store, st, base = [], list = [], BY = {}, P = {}, owned = {}, me = BLANK(), dirty = false, saving = false, note = "", seen = "", saveT;
-let ui = { div: Object.keys(DIV)[0], q: "", adiv: "", show: 100, sort: "p", slot: null, authUp: false, cdiv: Object.keys(DIV)[0], preview: null, order: null, contacts: null, armed: "" };
+let ui = { div: Object.keys(DIV)[0], q: "", adiv: "", show: 100, sort: "n", slot: null, authUp: false, cdiv: Object.keys(DIV)[0], preview: null, order: null, contacts: null, armed: "" };
 try { me = { ...me, ...JSON.parse(localStorage.getItem(DRAFT) || "{}") }; } catch {}
 if (!Array.isArray(me.picks) || me.picks.length !== ev.slots.length) me = BLANK();
 
@@ -78,11 +78,11 @@ function teamView() {
 }
 const breakdown = p => [p.rank ? `${ord(p.rank)} in qualifying +${p.q}${p.live ? " (provisional)" : ""}` : "", p.cut ? `Cut +${p.cut}` : "", p.e ? `${p.wins} win${p.wins > 1 ? "s" : ""} +${p.e}` : "", p.f ? `${ord(p.place)} in shoot-up +${p.f}` : ""].filter(Boolean).join(" · ");
 
-const pastScore = a => a.y ? `${a.y} in ${ev.pastYear}${a.yd ? ` (${esc(DIV[a.yd].name)})` : ""}` : `No ${ev.pastYear} score`;
+const pastScore = a => a.y ? `${a.y} in ${a.yy || ev.past[0].year}${a.yd ? ` (${esc(DIV[a.yd].name)})` : ""}` : "No recent score";
 /* Adds up the picks that have a projection, and says how many don't */
 function teamProj() {
   const A = me.picks.map(id => BY[id]).filter(a => a && !a.out), K = A.filter(a => a.p != null), no = A.length - K.length; if (!K.length) return "";
-  return `<p><b class="ok">${Math.round(K.reduce((n, a) => n + a.p * (me.cap === a.id ? ev.captain : 1), 0))}</b> projected points${no ? `<small class="mut"> ${no} pick${no > 1 ? "s aren't" : " isn't"} counted: no ${ev.pastYear} score</small>` : ""}</p>`;
+  return `<p><b class="ok">${Math.round(K.reduce((n, a) => n + a.p * (me.cap === a.id ? ev.captain : 1), 0))}</b> projected points${no ? `<small class="mut"> ${no} pick${no > 1 ? "s aren't" : " isn't"} counted: no recent score</small>` : ""}</p>`;
 }
 function pool(divs, q) {
   const k = fold(q).trim(); return list.filter(a => (!divs || divs.includes(a.d)) && (!k || fold(a.n).includes(k)))
@@ -91,7 +91,7 @@ function pool(divs, q) {
 const chips = (act, cur, all) => `<div class="chips" role="group" aria-label="Division">${all ? `<button data-a="${act}" data-d="" aria-pressed="${!cur}">All</button>` : ""}${CODES.map(c => `<button data-a="${act}" data-d="${c}" aria-pressed="${cur === c}">${esc(DIV[c].short)}</button>`).join("")}</div>`;
 function archerRows() {
   const slot = ui.slot != null ? ev.slots[ui.slot] : null, divs = ui.adiv ? [ui.adiv] : slot && slot.divs, L = pool(divs, ui.q), T = st.teams.length;
-  return `<div class="sortrow"><span class="mut">${L.length} archer${L.length === 1 ? "" : "s"}</span><span>Sort by <button class="link" data-a="sort" data-v="p" aria-pressed="${ui.sort === "p"}">projection</button> <button class="link" data-a="sort" data-v="n" aria-pressed="${ui.sort === "n"}">last name</button></span></div><ul class="list">${L.slice(0, ui.show).map(a => { const mine = me.picks.includes(a.id), p = P[a.id];
+  return `<div class="sortrow"><span class="mut">${L.length} archer${L.length === 1 ? "" : "s"}</span><span>Sort by <button class="link" data-a="sort" data-v="n" aria-pressed="${ui.sort === "n"}">last name</button> <button class="link" data-a="sort" data-v="p" aria-pressed="${ui.sort === "p"}">projection</button></span></div><ul class="list">${L.slice(0, ui.show).map(a => { const mine = me.picks.includes(a.id), p = P[a.id];
     return `<li${a.out ? ' class="gone"' : ""}><div><b>${esc(a.n)}</b><small>${tag(a.d)} ${a.out ? "No longer registered" : p ? breakdown(p) : `${pastScore(a)} · ${esc(a.t)} Eastern`}${locked() && T ? ` · on ${Math.round(100 * (owned[a.id] || 0) / T)}% of teams` : ""}</small></div>
     ${p ? `<b class="pts">${n1(p.tot)}</b>` : a.p != null && !a.out ? `<span class="proj"><b>${Math.round(a.p)}</b><small>projected</small></span>` : ""}${locked() || a.out ? "" : `<button class="btn sm${mine ? " ghost" : ""}" data-a="${mine ? "dropid" : "add"}" data-id="${esc(a.id)}">${mine ? "Remove" : "Add"}</button>`}</li>`; }).join("")}</ul>
     ${L.length > ui.show ? `<button class="btn ghost" data-a="more">Show more</button>` : ""}`;
@@ -136,7 +136,7 @@ function rulesView() {
   <p>Anyone can pick the same archer. Choose one captain, whose points count ${ev.captain}×. Lineups lock ${lockWords()}, just as the first line starts shooting. Until then nobody else can see your picks, including the commissioner on this site.</p>
   <h3>Scoring</h3><table><tbody><tr><td>Qualifying rank in the division</td><td class="r">1st = ${SC.qualDepth}, 2nd = ${SC.qualDepth - 1} … ${SC.qualDepth}nd = 1</td></tr><tr><td>Makes the elimination cut</td><td class="r">+${SC.cutBonus}</td></tr><tr><td>Each elimination match won, byes included</td><td class="r">+${SC.elimWin}</td></tr><tr><td>Shoot-up finish: 1st / 2nd / 3rd</td><td class="r">+${SC.finish.join(" / +")}</td></tr></tbody></table>
   <p>The most one archer can score is ${best}, or ${n1(best * ev.captain)} as captain. Divisions with a 16-archer bracket have one fewer elimination round, so their best is ${best - SC.elimWin}.</p>
-  <h3>Projections</h3><p>A projection is a rough guess at an archer's league points, based only on <a href="${ev.pastResults}">${ev.pastYear} qualifying scores</a>. We play out the tournament thousands of times, allowing for good and bad days, and average the points.</p>
+  <h3>Projections</h3><p>A projection is a rough guess at an archer's league points, based only on qualifying scores from <a href="${ev.past[0].url}">${ev.past[0].year}</a>, or <a href="${ev.past[1].url}">${ev.past[1].year}</a> for archers with no usable ${ev.past[0].year} score. We play out the tournament thousands of times, allowing for good and bad days, and average the points.</p>
   <p>Some archers have no projection. They may be new, may have shot a different kind of bow, or may share a name with someone else. That doesn't mean they aren't good, and several top pros are in that group.</p>
   <h3>How the shoot-up works</h3><p>The two lowest-ranked finalists shoot first. Each winner moves up to face the next seed, until someone beats or is beaten by the top seed.</p>
   <h3>Cut and finals by division</h3><table><thead><tr><th>Division</th><th class="r">Cut</th><th class="r">Finalists</th></tr></thead><tbody>${CODES.map(c => `<tr><td>${esc(DIV[c].name)}</td><td class="r">${DIV[c].cut}</td><td class="r">${DIV[c].finalists}</td></tr>`).join("")}</tbody></table>
@@ -191,7 +191,7 @@ function head() {
 /* ---------- actions ---------- */
 /* A new archer list gets fresh projections. If that can't run, the list is still saved without them. */
 async function newProjections(l) {
-  try { const [{ addProjections }, S] = await Promise.all([import("./project.js"), fetch(new URL("../" + ev.pastScores, import.meta.url)).then(r => r.json())]); return addProjections(l, S, DIV, SC); }
+  try { const [{ addProjections }, ...S] = await Promise.all([import("./project.js"), ...ev.past.map(x => fetch(new URL("../" + x.file, import.meta.url)).then(r => r.json()))]); return addProjections(l, ev.past.map((x, i) => ({ year: x.year, scores: S[i] })), DIV, SC); }
   catch (e) { console.warn("projections", e); toast("Saved without new projections."); return l; }
 }
 const mut = (d, fn, ok) => store.mutateDiv(d, fn).then(() => ok && toast(ok)).catch(oops);

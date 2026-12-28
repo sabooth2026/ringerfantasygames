@@ -27,7 +27,7 @@ The database rules cover every league, so they don't need changing again. Vegas 
 A game with no bracket works too: skip the bracket and only qualifying rank counts.
 
 ## Projections
-Based on 2026 qualifying scores (`data/scores-2026.json`, from https://info.ianseo.net/26LAC/). `js/project.js` holds the model. Saving a new archer list on the Commissioner tab recalculates them. To redo the starting list: `node tools/add-projections.mjs`. To read another year's results: `node tools/parse-2026.mjs <saved page text>`.
+Based on 2026 qualifying scores (`data/scores-2026.json`, from https://info.ianseo.net/26LAC/), or 2025 (`/25LAC/`) for archers with no usable 2026 score. `js/project.js` holds the model. Saving a new archer list on the Commissioner tab recalculates them. To redo the starting list: `node tools/add-projections.mjs`. To read another year's results: `node tools/parse-scores.mjs <year> <saved page text>`.
 
 ## Files
 - `js/events.js`: league settings (divisions, cuts, roster spots, points, lock time). Add the next event here.

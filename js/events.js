@@ -59,7 +59,9 @@ export const EVENTS = {
       { label: "Flex", divs: null },
     ],
     captain: 1.5, scoring: SCORING, maxScore: 660,
-    roster: "data/lancaster-2027.json", pastYear: 2026, pastScores: "data/scores-2026.json", pastResults: "https://info.ianseo.net/26LAC/",
+    roster: "data/lancaster-2027.json", 
+    past: [{ year: 2026, file: "data/scores-2026.json", url: "https://info.ianseo.net/26LAC/" },   /* newest first */
+           { year: 2025, file: "data/scores-2025.json", url: "https://info.ianseo.net/25LAC/" }],
     official: "https://www.lancasterarcheryclassic.com/",
     registrations: "https://www.lancasterarcheryacademy.com/events/tournaments/2027-lancaster-archery-classic/registrations",
     disclaimer: "Not affiliated with or endorsed by Lancaster Archery Supply or the Lancaster Archery Classic.",
