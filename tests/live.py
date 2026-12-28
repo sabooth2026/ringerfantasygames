@@ -75,9 +75,9 @@ assert not errs, errs; print("live-path checks passed")
 
 # Showdowns
 with sync_playwright() as p:
-    b = p.chromium.launch(); c = b.new_context(permissions=["clipboard-read", "clipboard-write"]); pg = c.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
+    ON = "true"; b = p.chromium.launch(); c = b.new_context(permissions=["clipboard-read", "clipboard-write"]); pg = c.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.route("**/fonts.g*/**", lambda r: r.abort()); pg.route("**/www.gstatic.com/**", lambda r: r.fulfill(body=FAKE, content_type="text/javascript", headers={"Access-Control-Allow-Origin": "*"}))
-    pg.route("**/js/events.js*", lambda r: r.fulfill(body=open("js/events.js").read().replace("showdowns: false", "showdowns: true"), content_type="text/javascript"))
+    pg.route("**/js/events.js*", lambda r: r.fulfill(body=open("js/events.js").read().replace("showdowns: true", f"showdowns: {ON}"), content_type="text/javascript"))
     L = f"http://127.0.0.1:{srv.server_port}/lancaster-2027/"; pg.goto(L); pg.wait_for_selector(".slot")
     ids = pg.evaluate("""async()=>{const l=(await (await fetch('../data/lancaster-2027.json')).json()).list;return [0,1,2].map(k=>['OP','WOP','MOP','OPEN','WO','BH','BB','WBB','LB','RC','WRC'].map(d=>l.filter(a=>a.d===d&&a.p!=null)[k].id))}""")
     pg.evaluate("""ids=>{const W=window.__fb,t=x=>({toMillis:()=>x}),G='games/lancaster-2027';W.d[G]={lock:'auto',lockAt:t(Date.now()+9e8),picks:11};['ann','bob','cat'].forEach((u,i)=>{W.d[G+'/teams/'+u]={name:'Team '+u,picks:ids[i],cap:ids[i][0],owner:u,at:t(1e12+i)};W.d[G+'/entries/'+u]={name:'Team '+u,owner:u,full:true,proj:[300,200,100][i],at:t(1e12+i)}});W.s.forEach(f=>f())}""", ids)
@@ -105,7 +105,7 @@ with sync_playwright() as p:
     assert not pg.evaluate("Object.keys(window.__fb.d).some(k=>k.endsWith('/members/dan'))")
     pg.locator(".manage").evaluate("e=>e.open=true"); pg.click("[data-a=showrecode]"); pg.click("[data-a=showrecode]"); pg.wait_for_timeout(200); new = pg.inner_text(".code"); assert new != code
     codes = pg.evaluate("Object.keys(window.__fb.d).filter(k=>k.startsWith('showdownCodes/'))"); assert codes == ["showdownCodes/" + new], codes
-    who("dan"); pg.wait_for_selector("text=not in one yet"); assert pg.evaluate("window.__fb.d['showdownPlayers/dan'].sids.length") == 0
+    who("dan"); pg.wait_for_selector("text=not in one yet"); pg.wait_for_function("window.__fb.d['showdownPlayers/dan'].sids.length === 0")
     # after the lock: shows on My Team, picks open up, real places
     pg.evaluate("()=>{window.__fb.d['games/lancaster-2027'].lock='locked';window.__fb.s.forEach(f=>f())}"); who("bob", "team"); pg.wait_for_selector(".strip"); assert "of 2" in pg.inner_text(".strip"); pg.click(".strip [data-a=show]"); pg.wait_for_selector(".board details"); assert pg.locator(".board > li").count() == 2
     pg.evaluate("i=>{window.__fb.d['games/lancaster-2027/data/r_OP']={q:{[i]:{s:650,x:50,t:5}},names:{}};window.__fb.s.forEach(f=>f())}", ids[1][0]); pg.wait_for_timeout(150); assert "1st" in pg.inner_text(".you") and "48 ahead of 2nd" in pg.inner_text(".you"), pg.inner_text(".you")
@@ -113,6 +113,6 @@ with sync_playwright() as p:
     who("ann"); pg.click("[data-a=show]"); pg.locator(".manage").evaluate("e=>e.open=true"); pg.click("[data-a=showend]"); pg.click("[data-a=showend]"); pg.wait_for_selector("text=not in one yet")
     left = pg.evaluate("Object.keys(window.__fb.d).filter(k=>/^showdown(s|Codes)/.test(k))"); assert not left, left
     # hidden while switched off
-    pg.unroute("**/js/events.js*"); pg.goto(L + "?off=1#showdowns"); pg.wait_for_selector(".slot"); assert not pg.locator("nav a[href='#showdowns']").count() and "Build your team" in pg.inner_text("#main")
+    ON = "false"; pg.goto(L + "?off=1#showdowns"); pg.wait_for_selector(".slot"); assert not pg.locator("nav a[href='#showdowns']").count() and "Build your team" in pg.inner_text("#main")
     b.close()
 assert not errs, errs; print("showdown checks passed")

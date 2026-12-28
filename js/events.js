@@ -53,7 +53,7 @@ export const EVENTS = {
     slots: [["Open Pro", "OP"], ["Women's Open Pro", "WOP"], ["Masters Open Pro", "MOP"], ["Open", "OPEN"], ["Women's Open", "WO"], ["Bowhunter", "BH"],
       ["Barebow", "BB"], ["Women's Barebow", "WBB"], ["Longbow", "LB"], ["Olympic Recurve", "RC"], ["Women's Olympic Recurve", "WRC"]]
       .map(([label, d]) => ({ label, divs: [d] })),   /* a flex spot would be { label: "Flex", divs: null } */
-    showdowns: false,   /* friends-only groups. false = practice mode only, until the database rules for them are published */
+    showdowns: true,   /* friends-only groups. false = practice mode only */
     captain: 1.5, scoring: SCORING, maxScore: 660,
     twins: ["Jason Myers"],   /* two people: both shot Open in 2026 */
     roster: "data/lancaster-2027.json", places: "data/places.json",

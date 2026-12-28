@@ -1,4 +1,4 @@
-import { EVENTS, LOOK } from "./events.js?v=11";
+import { EVENTS, LOOK } from "./events.js?v=12";
 import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=8";
 import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=8";
 import { placeFinder, splitName } from "./places.js?v=8";
