@@ -12,7 +12,8 @@ Hosted on GitHub Pages; sign-ins and data live in the existing Firebase project 
 
 ## During the event (Commissioner tab)
 - Paste a fresh copy of the registration page after registration closes on January 14.
-- For each division: paste qualifying scores, start the bracket once every line has shot, tap match winners, check the finalists' seed order, tap shoot-up winners.
+- Qualifying: open the ianseo page listing every division, select all, copy, and paste it into Paste all scores. Repeat as scores change.
+- For each division: start the bracket once every line has shot, tap match winners, check the finalists' seed order, tap shoot-up winners.
 - Several commissioners can work at once. Each division is saved separately.
 
 Practice mode, with make-believe teams and random scores kept in one browser: `/lancaster-2027/?demo=1`

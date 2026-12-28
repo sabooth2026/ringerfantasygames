@@ -1,6 +1,6 @@
 import { EVENTS } from "./events.js";
 import { divResult, points, standings, teamProblems, slotOk, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js";
-import { fold, parseRegistrations, mergeRoster, parseScores } from "./import.js";
+import { fold, key, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js";
 import { liveStore, demoStore, isLocked } from "./store.js";
 import { fakeTeams, fakeResults } from "./demo.js";
 
@@ -12,7 +12,7 @@ const n1 = x => Number.isInteger(x) ? String(x) : x.toFixed(1), ord = n => n + (
 const TABS = [["team", "My Team"], ["archers", "Archers"], ["standings", "Standings"], ["results", "Results"], ["talk", "Talk"], ["rules", "Rules"], ["commish", "Commissioner"]];
 const BLANK = () => ({ name: "", picks: ev.slots.map(() => null), cap: null });
 
-let store, st, base = [], list = [], BY = {}, P = {}, owned = {}, me = BLANK(), dirty = false, saving = false, note = "", seen = "", saveT;
+let store, st, base = [], list = [], BY = {}, EXTRA = {}, P = {}, owned = {}, me = BLANK(), dirty = false, saving = false, note = "", seen = "", saveT;
 let ui = { div: Object.keys(DIV)[0], q: "", adiv: "", show: 100, sort: "n", slot: null, authUp: false, cdiv: Object.keys(DIV)[0], preview: null, order: null, contacts: null, armed: "" };
 try { me = { ...me, ...JSON.parse(localStorage.getItem(DRAFT) || "{}") }; } catch {}
 if (!Array.isArray(me.picks) || me.picks.length !== ev.slots.length) me = BLANK();
@@ -21,13 +21,14 @@ const locked = () => isLocked(ev, st.game), lockMs = () => st.game && st.game.lo
 const when = (ms, tz) => new Date(ms).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz });
 const lockWords = () => `${when(lockMs(), "America/Chicago")} Central (${new Date(lockMs()).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} Eastern)`;
 const tag = d => `<span class="tag" style="background:${DIV[d].color}">${esc(DIV[d].short)}</span>`;
-const nm = id => id ? esc(BY[id] ? BY[id].n : "Unknown archer") : `<span class="mut">To come</span>`;
+const nm = id => id ? esc(BY[id] ? BY[id].n : EXTRA[id] || "Unknown archer") : `<span class="mut">To come</span>`;
 const route = () => { const r = location.hash.slice(1); return TABS.some(t => t[0] === r) ? r : "team"; };
 const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 3200); };
 const oops = e => { console.warn(e); toast(e && e.code === "permission-denied" ? (locked() ? "Lineups are locked, so that can't be saved." : "The database refused that. Check that the new rules are published.") : "That didn't save. Check your connection and try again."); };
 
 function changed(s) {
   st = s; list = (st.roster || { list: base }).list; BY = Object.fromEntries(list.map(a => [a.id, a]));
+  EXTRA = Object.assign({}, ...Object.values(st.results).map(r => r.names || {}));
   P = points(st.results, DIV, SC); owned = {}; st.teams.forEach(t => (t.picks || []).forEach(i => i && (owned[i] = (owned[i] || 0) + 1)));
   /* First look at this account's team: a saved team wins over a draft; with no saved team, the draft is entered */
   const who = st.user && st.mineReady && sizeOk() ? st.user.uid : "";
@@ -143,6 +144,34 @@ function rulesView() {
   <h3>Ties and withdrawals</h3><p>If teams tie, the one saved first wins, so changing your lineup later moves you back in line. An archer who withdraws after lineups lock scores what they earned, or zero.</p>
   <p class="mut">Scores are entered by the commissioner and may trail the <a href="${ev.official}">official results</a>. ${esc(ev.disclaimer)}</p></div>`;
 }
+/* One paste of the whole ianseo qualification page */
+function pasteCard() {
+  const p = ui.preview && ui.preview.k === "all" ? ui.preview : null, count = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const miss = p && p.divs ? p.divs.flatMap(v => v.skip ? [] : v.miss.filter(m => m.near.length).map(m => ({ ...m, d: v.d }))) : [], others = p && p.divs ? p.divs.flatMap(v => v.skip ? [] : v.miss.filter(m => !m.near.length).map(m => ({ ...m, d: v.d }))) : [];
+  return `<section class="card"><h3>Paste all scores</h3><p>On the ianseo results site, open the qualification page showing every division. Select all, copy, and paste it here. Paste again whenever scores change.</p>
+  <form id="all"><textarea name="t" rows="4" aria-label="ianseo qualification page" placeholder="Paste the whole results page"></textarea><button class="btn sm">Check the scores</button></form>
+  ${!p ? "" : p.err ? `<p class="note">${esc(p.err)}</p>` : `<div class="note"><p><b>${count(p.total, "score")} in ${count(p.divs.filter(v => !v.skip).length, "division")}.</b> Nothing is saved yet.</p>
+  <table><thead><tr><th>Division</th><th class="r">Arrows</th><th class="r">Matched</th><th class="r">Not matched</th></tr></thead><tbody>${p.divs.map(v => `<tr><td>${esc(DIV[v.d].name)}</td>${v.skip ? `<td colspan="3" class="r mut">${esc(v.skip)}</td>` : `<td class="r">${v.arrows}</td><td class="r">${v.matched}</td><td class="r">${v.miss.length || ""}</td>`}</tr>`).join("")}</tbody></table>
+  ${miss.length ? `<h4>Is this the same person?</h4><p class="mut">Choose a match, or leave it if they're someone else. Your choices are remembered for the next paste.</p><ul class="mini">${miss.map(m => `<li><span>${esc(m.n)} <small>${esc(DIV[m.d].name)} · ${m.s}${m.tg ? ` · target ${esc(m.tg)}` : ""}</small></span><select data-link="${esc(m.id)}" data-d="${m.d}" data-n="${esc(m.link)}" aria-label="Match for ${esc(m.n)}"><option value="">Someone else</option>${m.near.map(id => `<option value="${esc(id)}"${p.links[m.d + "|" + m.link] === id ? " selected" : ""}>${esc(BY[id].n)}</option>`).join("")}</select></li>`).join("")}</ul>` : ""}
+  ${others.length ? `<details><summary>${count(others.length, "archer")} not on our list</summary><p class="mut">They still count toward everyone's ranking. Nobody can have them on a team.</p><ul class="mini">${others.map(m => `<li><span>${esc(m.n)} <small>${esc(DIV[m.d].name)} · ${m.s}${m.elsewhere ? ` · on our list in ${esc(DIV[m.elsewhere].name)}` : ""}</small></span></li>`).join("")}</ul></details>` : ""}
+  <button class="btn sm" data-a="allsave">Save all scores</button></div>`}</section>`;
+}
+function checkAll(text) {
+  const R = parseIanseo(text, DIV), codes = CODES.filter(c => R.divs[c]);
+  if (!codes.length) return { k: "all", err: "No qualification scores found. Open the page that lists every division's scores, select all, and copy it again." };
+  const want = +ev.title[1]; if (R.year && R.year !== want && !DEMO) return { k: "all", err: `That's the ${R.year} results page. This league is for ${want}, so nothing was changed.` };
+  const divs = codes.map(d => { const cur = st.results[d] || {}, { arrows, rows } = R.divs[d];
+    if (cur.seeds) return { d, skip: "Bracket already started" }; if (!rows.length) return { d, skip: "No scores yet" };
+    return { d, arrows, ...matchDivision(rows, d, list, cur.alias) }; });
+  return { k: "all", divs, links: {}, total: divs.reduce((n, v) => n + (v.skip ? 0 : v.matched + v.miss.length), 0) };
+}
+async function saveAll(p) {
+  let ok = 0; const bad = [];
+  for (const v of p.divs) { if (v.skip) continue; const alias = {}, q = { ...v.q }, names = { ...v.names };
+    for (const m of v.miss) { const to = p.links[v.d + "|" + m.link]; if (to && !q[to]) { q[to] = q[m.id]; delete q[m.id]; delete names[m.id]; alias[m.link] = to; } }
+    try { await store.mutateDiv(v.d, r => r.seeds ? r : mergeResults(r, { q, names }, alias)); ok++; } catch (e) { console.warn(v.d, e); bad.push(DIV[v.d].name); } }
+  if (bad.length) toast(`Not saved: ${bad.join(", ")}. Paste again to retry.`); else toast(`Scores saved in ${ok} division${ok === 1 ? "" : "s"}`);
+}
 function commishView() {
   if (!st.commish) return `<h2>Commissioner</h2><p class="empty">Sign in with a commissioner account to set up the league and enter results.</p>${st.user ? "" : signIn()}`;
   const d = ui.cdiv, D = divResult(st.results[d], DIV[d]), g = st.game, local = new Date(lockMs()).toLocaleString("sv-SE", { timeZone: "America/Chicago" }).replace(" ", "T").slice(0, 16);
@@ -157,7 +186,8 @@ function commishView() {
   <section class="card"><h3>Archer list</h3><p>${list.filter(a => !a.out).length} archers. To update, open the <a href="${ev.registrations}" target="_blank" rel="noopener">registration page</a>, select all, copy, and paste here.</p>
   <form id="roster"><textarea name="t" rows="3" aria-label="Registration page text" placeholder="Paste the whole page"></textarea><button class="btn sm">Check the list</button></form>
   ${ui.preview && ui.preview.k === "roster" ? `<div class="note"><p>${esc(ui.preview.msg)}</p>${ui.preview.ok ? `<button class="btn sm" data-a="rostersave">Save this list</button>` : ""}</div>` : ""}</section>
-  <section class="card"><h3>Results</h3>${chips("cdiv", d)}<h4>${esc(DIV[d].name)}</h4>
+  ${pasteCard()}
+  <section class="card"><h3>One division at a time</h3>${chips("cdiv", d)}<h4>${esc(DIV[d].name)}</h4>
   <h4 class="sec">1. Qualifying (${D.rank.length} scores in)</h4>${D.br ? `<p class="mut">The bracket has started, so qualifying is closed. Reset the bracket to change scores.</p>` : `<p class="mut">Paste scores in official order, one archer per line: name, score, 11s, 10s. New scores are added to what's already in.</p>
   <form id="scores"><textarea name="t" rows="5" aria-label="Qualifying scores" placeholder="Mike Example, 658, 58, 2"></textarea><button class="btn sm">Check scores</button></form>
   ${ui.preview && ui.preview.k === "scores" && ui.preview.d === d ? `<div class="note"><p>${esc(ui.preview.msg)}</p>${ui.preview.bad.length ? `<ul>${ui.preview.bad.map(b => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}${ui.preview.ok ? `<button class="btn sm" data-a="scoresave">Save ${ui.preview.ok} scores</button>` : ""}</div>` : ""}
@@ -223,10 +253,11 @@ document.addEventListener("click", async e => {
   else if (!st.commish) return;
   else if (a === "elim") mut(d, r => { const E = { ...r.elim }, m = b.dataset.m; if (E[m] === id) delete E[m]; else E[m] = id; const D = divResult(r, DIV[d]); return { ...r, elim: pruneElim(r.seeds, D.cut, D.finalists, E), fin: null, up: {} }; });
   else if (a === "up") mut(d, r => { const U = { ...r.up }, m = b.dataset.m; if (U[m] === id) delete U[m]; else U[m] = id; return { ...r, up: pruneUp(r.fin, U) }; });
-  else if (a === "resetbr") arm(a, () => mut(d, r => ({ q: r.q || {} }), "Bracket reset")); else if (a === "resetup") arm(a, () => mut(d, r => ({ ...r, fin: null, up: {} }), "Shoot-up reset"));
+  else if (a === "resetbr") arm(a, () => mut(d, r => ({ q: r.q || {}, names: r.names || {}, alias: r.alias || {} }), "Bracket reset")); else if (a === "resetup") arm(a, () => mut(d, r => ({ ...r, fin: null, up: {} }), "Shoot-up reset"));
   else if (a === "mv") { const D = divResult(st.results[d], DIV[d]), L = [...(ui.order && ui.order.d === d ? ui.order.ids : suggestFinalists(D))], j = i + +b.dataset.v; [L[i], L[j]] = [L[j], L[i]]; ui.order = { d, ids: L }; render(true); }
   else if (a === "startup") { const D = divResult(st.results[d], DIV[d]), ids = ui.order && ui.order.d === d ? ui.order.ids : suggestFinalists(D); if ([...ids].sort().join() !== [...D.br.finalists].sort().join()) { ui.order = null; render(true); return toast("The finalists changed. Check the order again."); } ui.order = null; mut(d, r => ({ ...r, fin: ids, up: {} }), "Shoot-up started"); }
   else if (a === "scoresave") { const p = ui.preview; ui.preview = null; mut(p.d, r => r.seeds ? r : { ...r, q: { ...(r.q || {}), ...p.q } }, "Scores saved"); }
+  else if (a === "allsave") { const p = ui.preview; ui.preview = null; toast("Saving…"); saveAll(p).then(() => render(true)); render(true); }
   else if (a === "rostersave") { const p = ui.preview; ui.preview = null; newProjections(p.list).then(l => store.saveRoster({ pulled: new Date().toLocaleDateString("en-CA"), list: l })).then(() => toast("Archer list saved")).catch(oops); }
   else if (a === "contacts") store.contacts().then(c => { ui.contacts = c; render(true); }).catch(oops);
   else if (a === "rmteam") arm("rm" + id, () => store.removeTeam(id).catch(oops));
@@ -242,15 +273,17 @@ document.addEventListener("submit", async e => {
     const guess = Date.parse(v.at + ":00Z"), off = guess - Date.parse(new Date(guess).toLocaleString("sv-SE", { timeZone: "America/Chicago" }).replace(" ", "T") + "Z"); store.setGame({ lockAt: guess + off, lock: v.lock, picks: ev.slots.length }).then(() => toast("League saved")).catch(oops); }
   else if (f.id === "roster") { const { list: fresh } = parseRegistrations(v.t, DIV), m = mergeRoster(list, fresh), now = list.filter(a => !a.out).length;
     const ok = fresh.length > 20 && fresh.length > now * .7; ui.preview = { k: "roster", ok, list: m.list, msg: ok ? `Found ${fresh.length} archers: ${m.added} new, ${m.removed} no longer registered.` : `Found only ${fresh.length} archers, against ${now} now. That looks like part of the page, so nothing was changed. Copy the whole page and try again.` }; render(true); }
+  else if (f.id === "all") { ui.preview = checkAll(v.t); render(true); }
   else if (f.id === "scores") { const r = parseScores(v.t, list.filter(a => a.d === d), ev.maxScore), n = Object.keys(r.q).length;
     ui.preview = { k: "scores", d, q: r.q, ok: n, bad: [...r.missed.map(x => `Not matched: ${x}`), ...r.bad.map(x => `Couldn't read: ${x}`)], msg: `Matched ${n} score${n === 1 ? "" : "s"}.${r.missed.length + r.bad.length ? " These lines need a look:" : ""}` }; render(true); }
   else if (f.id === "one") mut(d, r => r.seeds ? r : { ...r, q: { ...(r.q || {}), [v.id]: { s: +v.s, x: +v.x || 0, t: +v.t || 0 } } }, "Score saved");
-  else if (f.id === "start") { const cut = +v.cut; mut(d, r => ({ q: r.q || {}, cut, seeds: ranking(r.q).slice(0, cut).map(x => x.id), elim: {}, fin: null, up: {} }), "Bracket started"); }
+  else if (f.id === "start") { const cut = +v.cut; mut(d, r => ({ q: r.q || {}, names: r.names || {}, alias: r.alias || {}, cut, seeds: ranking(r.q).slice(0, cut).map(x => x.id), elim: {}, fin: null, up: {} }), "Bracket started"); }
 });
 document.addEventListener("input", e => {
   if (e.target.id === "tname") { me.name = e.target.value; dirty = true; try { localStorage.setItem(DRAFT, JSON.stringify(me)); } catch {} queueSave(); }
   else if (e.target.id === "aq") { ui.q = e.target.value; ui.show = 100; $("#arows").innerHTML = archerRows(); }
 });
+document.addEventListener("change", e => { const s = e.target.closest && e.target.closest("[data-link]"); if (s && ui.preview && ui.preview.links) ui.preview.links[s.dataset.d + "|" + s.dataset.n] = s.value; });
 document.addEventListener("focusout", () => setTimeout(() => { if (waiting) render(); }, 150));
 addEventListener("hashchange", () => { if (route() !== "archers") ui.slot = null; ui.armed = ""; render(true); });
 setInterval(() => { if (st) head(); }, 30000);

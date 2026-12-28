@@ -42,6 +42,14 @@ with sync_playwright() as p:
     assert pg.evaluate("window.__fb.d['games/lancaster-2027/teams/boss'].name") == "Draft Team"
     # partial page paste must not wipe the list
     pg.fill("#roster textarea", "Open Pro\nAshley, Jordan\nFriday, 12:00 PM"); pg.click("#roster button"); assert "nothing was changed" in pg.inner_text(".note")
+    # one-paste import: last year's page is refused, this year's saves, a started bracket is left alone
+    row=lambda i,n,sc: f"{i}\t{i}A\t{n}\t\tUS-PA\tUSA - Pennsylvania\t{sc}/ {i} \t{sc}\t30\t10\t"
+    page=lambda y,sc=650: f"{y} Lancaster Archery Classic\nOpen Pro [OFFICIAL After 60 Arrows]\n"+row(1,"SCHLOESSER Mike",sc)+"\n"+row(2,"NOBODY Here",640)
+    pg.fill("#all textarea", page(2026)); pg.click("#all button"); assert "2026 results page" in pg.inner_text(".note") and not pg.locator("[data-a=allsave]").count()
+    pg.fill("#all textarea", page(2027)); pg.click("#all button"); pg.click("[data-a=allsave]"); pg.wait_for_function("window.__fb.d['games/lancaster-2027/data/r_OP']")
+    r=pg.evaluate("window.__fb.d['games/lancaster-2027/data/r_OP']"); assert r["q"]["OP-mike-schloesser"]["s"]==650 and list(r["names"].values())==["Here Nobody"], r
+    pg.evaluate("()=>{window.__fb.d['games/lancaster-2027/data/r_OP'].seeds=['OP-mike-schloesser'];window.__fb.s.forEach(f=>f())}"); pg.fill("#all textarea", page(2027,600)); pg.click("#all button"); assert "Bracket already started" in pg.inner_text("#main")
+    pg.evaluate("()=>{delete window.__fb.d['games/lancaster-2027/data/r_OP'];window.__fb.s.forEach(f=>f())}")
     # a second player: no commissioner tab, no peeking
     pg.click("[data-a=signout]"); pg.evaluate("window.__who={uid:'p2',email:'p2@x.com',emailVerified:true,displayName:'P2'}"); pg.click("nav a[href='#team']"); pg.click("[data-a=google]"); pg.wait_for_timeout(300)
     assert not pg.locator("nav a[href='#commish']").count(); assert pg.input_value("#tname") == "", "previous user's draft leaked"
