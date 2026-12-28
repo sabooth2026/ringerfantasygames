@@ -1,9 +1,10 @@
-import { EVENTS, LOOK } from "./events.js?v=10";
+import { EVENTS, LOOK } from "./events.js?v=11";
 import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=8";
 import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=8";
 import { placeFinder, splitName } from "./places.js?v=8";
+import { cleanCode, cleanName, MAX_SHOWS } from "./showdowns.js?v=1";
 import { drawTimer } from "./timer.js?v=1";
-import { liveStore, demoStore, isLocked } from "./store.js?v=9";
+import { liveStore, demoStore, isLocked } from "./store.js?v=10";
 import { fakeTeams, fakeResults } from "./demo.js";
 
 /* The league is the folder name, so a new league page is a copy of this folder */
@@ -11,7 +12,7 @@ const LID = location.pathname.split("/").filter(x => x && x !== "index.html").po
 const DEMO = new URLSearchParams(location.search).has("demo"), DRAFT = `rfg-draft:${DEMO ? "demo:" : ""}${LID}`;
 const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const n1 = x => Number.isInteger(x) ? String(x) : x.toFixed(1), ord = n => n + (["th", "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10] || "th");
-const TABS = [["team", "My Team"], ["archers", "Archers"], ["standings", "Standings"], ["results", "Results"], ["talk", "Talk"], ["rules", "Rules"], ["commish", "Commissioner"]];
+const TABS = [["team", "My Team"], ["showdowns", "Showdowns"], ["archers", "Archers"], ["standings", "Standings"], ["results", "Results"], ["talk", "Talk"], ["rules", "Rules"], ["commish", "Commissioner"]];
 const BLANK = () => ({ name: "", picks: ev.slots.map(() => null), cap: null });
 
 let store, st, base = [], list = [], BY = {}, EXTRA = {}, P = {}, owned = {}, me = BLANK(), dirty = false, saving = false, note = "", seen = "", saveT;
@@ -25,7 +26,8 @@ const when = (ms, tz) => new Date(ms).toLocaleString("en-US", { weekday: "short"
 const lockWords = () => `${when(lockMs(), "America/Chicago")} Central (${new Date(lockMs()).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} Eastern)`;
 const tag = d => `<span class="tag" style="background:${look(d)[0]}">${esc(DIV[d].short)}</span>`;
 const nm = id => id ? esc(BY[id] ? BY[id].n : EXTRA[id] || "Unknown archer") : `<span class="mut">To come</span>`;
-const route = () => { const r = location.hash.slice(1); return TABS.some(t => t[0] === r) ? r : "team"; };
+const SHOWS = !!(ev.showdowns || DEMO);
+const route = () => { const r = location.hash.slice(1); if (SHOWS && r.startsWith("join/")) return "showdowns"; if (r === "showdowns" && !SHOWS) return "team"; return TABS.some(t => t[0] === r) ? r : "team"; };
 const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 3200); };
 const oops = e => { console.warn(e); toast(e && e.code === "permission-denied" ? (locked() ? "Lineups are locked, so that can't be saved." : "The database refused that. Check that the new rules are published.") : "That didn't save. Check your connection and try again."); };
 
@@ -44,7 +46,7 @@ function changed(s) {
     const was = me.picks, now = reseat(was, ev.slots, BY), off = was.filter(id => id && !now.includes(id)); me.picks = now;
     if (off.length) { cutNames = off.map(id => BY[id].n); if (off.includes(me.cap)) me.cap = null; if (st.mine && canSave()) { dirty = true; queueSave(); } }
   }
-  render(); showEntry(); shareProj();
+  render(); showEntry(); shareProj(); if (SHOWS) lookUp();
 }
 
 /* ---------- saving my team ---------- */
@@ -98,7 +100,7 @@ function teamView() {
     ${any ? `<span class="worth"><b>${p ? n1(p.tot * x) : 0}</b><small class="unit">points</small></span>` : a.p != null ? `<span class="worth"><b>${Math.round(a.p * x)}</b><small class="unit">projected</small></span>` : a.g != null ? `<span class="worth avg"><b>~${Math.round(a.g * x)}</b><small>average</small></span>` : ""}
     ${L ? "" : `<button class="cbtn" data-a="drop" data-i="${i}" aria-label="Remove ${esc(a.n)}">✕</button>`}</li>`; }).join("");
   const sum = teamSum();
-  return `${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>
+  return `${showStrip()}${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>
   ${L ? "" : `<label class="tname">Team name<input id="tname" maxlength="40" value="${esc(me.name)}" placeholder="Name your team"></label><div id="entry" role="status">${entryLine()}</div>`}
   ${L || !cutNames.length ? "" : `<p class="entry in"><b>The roster spots changed.</b> ${esc(cutNames.join(" and "))} came off your team because there's no longer a spot for ${cutNames.length > 1 ? "them" : "that pick"}.</p>`}${L ? "" : `<div class="rhead"><span>${filled ? `Tap a flag to make that archer your captain, who scores ${ev.captain}×.` : ""}</span>${sum && !any ? `<b>${sum} projected</b>` : ""}</div>`}<ol class="roster">${rows}</ol></section>
   <aside><section class="card panel">${any ? "" : teamProj()}${tot && any ? `<p class="lbl">Points</p><div class="big">${n1(tot.pts)}</div><p>${ord(tot.place)} of ${st.teams.length} teams</p>` : `<p><b>${filled} of ${ev.slots.length}</b> archers picked</p>`}
@@ -151,10 +153,14 @@ function standingsView() {
     return `<h2>Projected standings</h2><p class="mut">${E.length} team${E.length === 1 ? "" : "s"} so far. A team shows up here once it has all ${ev.slots.length} picks and a captain. Only projected totals are shown. Picks stay hidden until lineups lock ${lockWords()}.</p>
     ${R.length ? `<ol class="board">${R.map(e => `<li class="still${mine(e)}">${projRow(e)}</li>`).join("")}</ol>` : E.length ? `<p class="empty">No projected totals yet.</p>` : `<p class="empty">No teams yet. Be the first to enter.</p>`}
     ${rest.length ? `<h3>Also in</h3><ul class="list">${rest.map(e => `<li><div><b>${esc(e.name)}</b><small>${esc(e.owner)}</small></div><small class="${e.full ? "ok" : "mut"}">${e.full ? "Lineup complete" : "Still picking"}</small></li>`).join("")}</ul>` : ""}`; }
-  /* Between the lock and the first scores, teams are listed by projection */
-  const early = !Object.keys(P).length, S = early ? projRank(st.teams.map(t => ({ ...t, full: true, proj: sumOf(t) }))) : standings(st.teams, P, ev.captain), open = new Set([...document.querySelectorAll("details[data-t][open]")].map(d => d.dataset.t));
-  return `<h2>${early ? "Projected standings" : "Standings"}</h2><p class="mut">${early ? "Real points replace these projections when the first scores come in." : "Ties go to the team that was saved first."} Tap a team to see its archers.</p>${S.length ? `<ol class="board">${S.map(t => `<li${st.user && t.id === st.user.uid ? ' class="me"' : ""}><details data-t="${esc(t.id)}"${open.has(t.id) ? " open" : ""}><summary>${early ? projRow(t) : `<span class="num">${t.place}</span><span class="who"><b>${esc(t.name)}</b><small>${esc(t.owner)}</small></span><b class="pts">${n1(t.pts)}</b>`}</summary>
-  <ul class="mini">${(t.picks || []).filter(Boolean).map(id => { const p = P[id], c = t.cap === id; return `<li><span>${c ? "<b>C</b> " : ""}${nm(id)} ${BY[id] ? tag(BY[id].d) : ""}<small>${p ? breakdown(p) : "No score yet"}</small></span><b>${p ? n1(p.tot * (c ? ev.captain : 1)) : 0}</b></li>`; }).join("")}</ul></details></li>`).join("")}</ol>` : `<p class="empty">No teams were entered.</p>`}`;
+  return `<h2>${early() ? "Projected standings" : "Standings"}</h2><p class="mut">${early() ? "Real points replace these projections when the first scores come in." : "Ties go to the team that was saved first."} Tap a team to see its archers.</p>${st.teams.length ? board(st.teams) : `<p class="empty">No teams were entered.</p>`}`;
+}
+/* Between the lock and the first scores, teams are listed by projection */
+const early = () => !Object.keys(P).length, ranked = T => early() ? projRank(T.map(t => ({ ...t, full: true, proj: sumOf(t) }))) : standings(T, P, ev.captain);
+function board(T) {
+  const e0 = early(), S = ranked(T), open = new Set([...document.querySelectorAll("details[data-t][open]")].map(d => d.dataset.t));
+  return `<ol class="board">${S.map(t => `<li${st.user && t.id === st.user.uid ? ' class="me"' : ""}><details data-t="${esc(t.id)}"${open.has(t.id) ? " open" : ""}><summary>${e0 ? projRow(t) : `<span class="num">${t.place}</span><span class="who"><b>${esc(t.name)}</b><small>${esc(t.owner)}</small></span><b class="pts">${n1(t.pts)}</b>`}</summary>
+  <ul class="mini">${(t.picks || []).filter(Boolean).map(id => { const p = P[id], c = t.cap === id; return `<li><span>${c ? "<b>C</b> " : ""}${nm(id)} ${BY[id] ? tag(BY[id].d) : ""}<small>${p ? breakdown(p) : "No score yet"}</small></span><b>${p ? n1(p.tot * (c ? ev.captain : 1)) : 0}</b></li>`; }).join("")}</ul></details></li>`).join("")}</ol>`;
 }
 const matchCard = (m, act, tags) => `<div class="match">${[["a", m.seedA], ["b", m.seedB]].map(([k, sd]) => { const id = m[k], w = id && m.w === id, l = m.w && !w;
   const inner = `<span>${tags[id] || sd ? `<i>${tags[id] || sd}</i>` : ""}${id ? nm(id) : m.bye ? `<span class="mut">Bye</span>` : `<span class="mut">To come</span>`}</span>${w ? "<b>✓</b>" : ""}`;
@@ -188,6 +194,7 @@ function rulesView() {
   <h3>Flags</h3><p>A flag shows the state or country listed for the archer at Lancaster or The Vegas Shoot. If we can't find one, you'll see a bow.</p>
   <h3>How the shoot-up works</h3><p>The two lowest-ranked finalists shoot first. Each winner moves up to face the next seed, until someone beats or is beaten by the top seed.</p>
   <h3>Cut and finals by division</h3><table><thead><tr><th>Division</th><th class="r">Cut</th><th class="r">Finalists</th></tr></thead><tbody>${CODES.map(c => `<tr><td>${esc(DIV[c].name)}</td><td class="r">${DIV[c].cut}</td><td class="r">${DIV[c].finalists}</td></tr>`).join("")}</tbody></table>
+  ${SHOWS ? `<h3>Fantasy Showdowns</h3><p>A Showdown is you against your friends. Anyone can start one and share its code or link, which is the only way in. You make one team, and it counts in every Showdown you join and in the standings with everyone. You can join after lineups lock if your team was entered in time. Showdowns carry over to the next tournament.</p>` : ""}
   <h3>Ties and withdrawals</h3><p>If teams tie, the one saved first wins, so changing your lineup later moves you back in line. An archer who withdraws after lineups lock scores what they earned, or zero.</p>
   <p class="mut">Scores are entered by the commissioner and may trail the <a href="${ev.official}">official results</a>. ${esc(ev.disclaimer)}</p></div>`;
 }
@@ -243,8 +250,59 @@ function commishView() {
   <h4 class="sec">3. Shoot-up finals</h4>${D.su ? `<p class="mut">Tap each winner, starting with the first match.</p>${shootView(D, "up")}<p>${arm("resetup", "Reset the shoot-up")}</p>` : D.br && D.br.done ? `<p class="mut">Put finalists in official seed order. Officials seed by qualifying plus elimination score, so check this against their list.</p><ol class="mini order">${order.map((id, i) => `<li><span>${i + 1}. ${nm(id)}</span><span><button class="cbtn" data-a="mv" data-i="${i}" data-v="-1" aria-label="Move up"${i ? "" : " disabled"}>↑</button><button class="cbtn" data-a="mv" data-i="${i}" data-v="1" aria-label="Move down"${i < order.length - 1 ? "" : " disabled"}>↓</button></span></li>`).join("")}</ol><button class="btn sm" data-a="startup">Start the shoot-up</button>` : `<p class="mut">Opens when every elimination match has a winner.</p>`}</section>`;
 }
 
+/* ---------- Showdowns ---------- */
+/* Everyone in a Showdown in order, then the people whose team isn't finished */
+function showTable(s) {
+  const ids = new Set(s.members.map(m => m.id)), T = st.teams.filter(t => ids.has(t.id)), E = st.entries.filter(e => ids.has(e.id)), R = locked() ? ranked(T) : projRank(E);
+  const rest = s.members.filter(m => !R.some(r => r.id === m.id)).map(m => { const e = E.find(x => x.id === m.id); return { id: m.id, name: e ? e.name : m.name, owner: e ? m.name : "", note: locked() ? "No team entered" : !e ? "No team yet" : e.full ? "Lineup complete" : "Still picking" }; });
+  return { R, T, rest, me: st.user && R.find(r => r.id === st.user.uid), val: r => locked() && !early() ? r.pts : r.proj, unit: locked() && !early() ? "points" : "projected" };
+}
+const showRow = s => { const t = showTable(s), m = t.me; return `<li class="slot" style="--c:var(--royal)"><button class="open" data-a="show" data-id="${esc(s.id)}"><span class="flag"><b>${m ? ord(m.place) : "–"}</b><span>of ${s.members.length}</span></span><span class="who"><span class="ln${s.name.length > 14 ? " long" : ""}">${esc(s.name)}</span><span class="dv">${m ? `${n1(t.val(m))} ${t.unit}` : locked() ? "You have no team entered" : "Finish your team to get a rank"}</span></span><span class="go" aria-hidden="true">›</span></button></li>`; };
+const showRows = () => `<ul class="roster shows">${st.shows.map(showRow).join("")}</ul>`;
+/* On My Team, once there's a place to follow */
+const showStrip = () => SHOWS && locked() && st.user && st.shows.length ? `<section class="strip"><h2>Your Showdowns</h2>${showRows()}</section>` : "";
+const inviteText = s => `Join my Fantasy Showdown for the ${ev.title[0]}. Tap the link or use code ${s.code}.`, inviteUrl = s => `${location.origin}${location.pathname}${DEMO ? "?demo=1" : ""}#join/${s.code}`;
+const back = `<p><button class="link" data-a="shows">← Your Showdowns</button></p>`, inviteCode = () => location.hash.startsWith("#join/") ? cleanCode(location.hash.slice(6)) || "bad" : "";
+function showsView() {
+  const code = inviteCode(), s = st.shows.find(x => x.id === ui.sd);
+  if (code) return joinView(code); if (s) return oneShow(s);
+  if (st.user && ui.showForm === "start") return `${back}<h2>Start a Showdown</h2><p class="mut">Only people with your code or link can find it or join.</p><form id="showstart"><label>Name it<input name="n" maxlength="30" required autocomplete="off" placeholder="Tuesday Night"></label><p class="mut" id="showas"></p><button class="btn">Start it</button></form>`;
+  if (ui.showForm === "code") return `${back}<h2>Join a Showdown</h2><p class="mut">Type the code your friend sent you.</p><form id="showcode"><label>Code<input name="c" maxlength="120" required autocomplete="off" autocapitalize="characters" spellcheck="false" class="codebox"></label><button class="btn">Find it</button></form>`;
+  const acts = `<div class="two"><button class="btn" data-a="showform" data-v="start">Start one</button><button class="btn ghost" data-a="showform" data-v="code">Join with a code</button></div>`;
+  if (!st.user) return `<h2>Fantasy Showdowns</h2><p>You against your friends. Start one, text your friends the code, and see who picked best. Your one team counts in every Showdown you join, and in the standings with everyone.</p><p><button class="btn ghost" data-a="showform" data-v="code">Join with a code</button></p>${signIn()}`;
+  return `<h2>Your Showdowns</h2><p class="mut">You against your friends. Your one team counts in all of them.</p>${st.shows.length ? showRows() : st.showsReady ? `<p class="empty">You're not in one yet. Start one and text your friends the code.</p>` : `<p class="empty">Loading…</p>`}${acts}`;
+}
+function joinView(code) {
+  const v = ui.inv && ui.inv.code === code ? ui.inv : null;
+  if (code === "bad" || v && v.err) return `<h2>That code didn't work</h2><p>${v && v.err === "net" ? "We couldn't check it. Look at your connection and try again." : "It may have been changed, or the Showdown has ended. Ask your friend for a new one."}</p><p><button class="btn" data-a="showform" data-v="code">Try another code</button></p>`;
+  if (!v || !v.sid) return `<p class="empty">Looking up the Showdown…</p>`;
+  return `<h2>You're invited to the ${esc(v.name)} Showdown</h2><p><b>Started by ${esc(v.owner)}.</b></p><p class="mut">Pick ${ev.slots.length} archers once. Your team plays in this Showdown and in the standings with everyone.</p>${st.user ? `<button class="btn wide" data-a="showjoin"${ui.busy ? " disabled" : ""}>Join this Showdown</button>` : `<p>Sign in below to join.</p>${signIn()}`}`;
+}
+function oneShow(s) {
+  const t = showTable(s), m = t.me, owner = st.user && st.user.uid === s.by, top = t.R[0], gap = m && top ? t.val(top) - t.val(m) : 0, arm = (k, label) => `<button class="link" data-a="${k}" data-id="${esc(s.id)}">${ui.armed === k + s.id ? "Tap again to confirm" : label}</button>`;
+  const tied = m && t.R.filter(r => r.place === m.place).length > 1;
+  return `${back}<h2>${esc(s.name)} Showdown</h2>${m && t.R.length > 1 ? `<section class="card panel you"><span class="n">${ord(m.place)}</span><p><b>of ${t.R.length} ranked teams</b><br>${gap > 0 ? `${n1(gap)} point${gap === 1 ? "" : "s"} behind 1st` : tied || m.place > 1 ? "Tied for the lead" : `${n1(t.val(m) - t.val(t.R[1]))} ahead of 2nd`}</p></section>` : ""}
+  ${t.R.length ? locked() ? board(t.T) : `<ol class="board">${t.R.map(e => `<li class="still${st.user && e.id === st.user.uid ? " me" : ""}">${projRow(e)}</li>`).join("")}</ol>` : `<p class="empty">No finished teams yet.</p>`}
+  ${t.rest.length ? `<ul class="list">${t.rest.map(r => `<li><div><b>${esc(r.name)}</b>${r.owner ? `<small>${esc(r.owner)}</small>` : ""}</div><small class="mut">${r.note}</small></li>`).join("")}</ul>` : ""}
+  <p class="mut">${locked() ? "Tap a team to see its archers." : "Picks stay hidden until lineups lock. After that, tap a team to see its archers."}</p>
+  <section class="card invite"><h3>Invite friends</h3><p class="mut">Code</p><div class="code">${esc(s.code)}</div><button class="btn wide" data-a="showsend" data-id="${esc(s.id)}">Send the invite</button><p><button class="link" data-a="showcopy" data-id="${esc(s.id)}">Copy the link</button></p></section>
+  ${owner ? `<details class="manage"${ui.mng === s.id ? " open" : ""}><summary>Manage this Showdown</summary><ul class="mini">${s.members.filter(x => x.id !== s.by).map(x => { const k = "kick" + s.id + x.id; return `<li><span>${esc(x.name)}</span><button class="link" data-a="showkick" data-id="${esc(s.id)}" data-u="${esc(x.id)}">${ui.armed === k ? "Tap again to remove" : "Remove"}</button></li>`; }).join("") || `<li class="mut">Nobody else has joined yet.</li>`}</ul>
+  <p class="mut">A new code stops the old code and link from working. Everyone already in stays in.</p><p>${arm("showrecode", "Get a new code")}</p><p>${arm("showend", "End this Showdown")}</p></details>` : `<p>${arm("showleave", "Leave this Showdown")}</p>`}`;
+}
+/* Finds out what an invite opens. Someone who's already in goes straight there */
+async function lookUp() {
+  const code = inviteCode(); if (!code || code === "bad" || !st) return;
+  const have = st.shows.find(s => s.code === code); if (have) { ui.sd = have.id; ui.inv = null; location.hash = "showdowns"; return; }
+  if (ui.inv && ui.inv.code === code) return; ui.inv = { code };
+  try { const v = await store.lookShow(code); ui.inv = v; } catch (e) { console.warn("invite", e); ui.inv = { code, err: e.code === "not-found" ? "gone" : "net" }; }
+  render(true);
+}
+const showErr = e => { console.warn("showdown", e); ui.busy = false; render(true); toast(e.code === "too-many" ? `You can be in up to ${MAX_SHOWS} Showdowns.` : e.code === "permission-denied" ? "That didn't work. The code may have just changed." : "That didn't work. Check your connection and try again."); };
+const toShow = id => { ui.sd = id; ui.showForm = null; ui.inv = null; ui.busy = false; if (route() === "showdowns" && !inviteCode()) render(true); else location.hash = "showdowns"; };
+async function copyInvite(s, all) { const t = all ? `${inviteText(s)} ${inviteUrl(s)}` : inviteUrl(s); try { await navigator.clipboard.writeText(t); toast(all ? "Invite copied. Paste it in a text." : "Link copied"); } catch { prompt("Copy this:", t); } }
+
 /* ---------- drawing ---------- */
-const VIEWS = { team: teamView, archers: archersView, standings: standingsView, results: resultsView, talk: talkView, rules: rulesView, commish: commishView };
+const VIEWS = { showdowns: showsView, team: teamView, archers: archersView, standings: standingsView, results: resultsView, talk: talkView, rules: rulesView, commish: commishView };
 let lastRoute = "", waiting = false;
 function render(force) {
   if (!st) return; const r = route(), act = document.activeElement, main = $("#main");
@@ -272,7 +330,7 @@ function clock() {
 }
 function head() {
   $("#lock").textContent = locked() ? "Lineups locked" : st.game && st.game.lock === "open" ? "Lineups open" : ""; clock();
-  $("#nav").innerHTML = TABS.filter(t => t[0] !== "commish" || st.commish || route() === "commish").map(([k, t]) => `<a href="#${k}"${route() === k ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+  $("#nav").innerHTML = TABS.filter(t => t[0] !== "showdowns" || SHOWS).filter(t => t[0] !== "commish" || st.commish || route() === "commish").map(([k, t]) => `<a href="#${k}"${route() === k ? ' aria-current="page"' : ""}>${t}</a>`).join("");
   const N = $("#nav"), on = N.querySelector("[aria-current]"); if (on && navAt !== route()) { navAt = route(); N.scrollLeft = on.offsetLeft - N.offsetLeft - 40; } /* keep the open tab in view on phones */
   $("#acct").innerHTML = DEMO ? `Practice mode · <a href="./">Leave</a>` : st.user ? `${esc(st.user.name)} · <button class="link" data-a="signout">Sign out</button>` : `<a href="#team">Sign in</a>`;
 }
@@ -283,6 +341,8 @@ async function newProjections(l) {
   try { const [{ addProjections, pastScores }, ...S] = await Promise.all([import("./project.js?v=8"), ...ev.past.map(x => fetch(new URL("../" + x.file, import.meta.url)).then(r => r.json()))]); return addProjections(l, ev.past.map((x, i) => pastScores(x, S[i])), DIV, SC); }
   catch (e) { console.warn("projections", e); toast("Saved without new projections."); return l; }
 }
+function sim(i) { const T = fakeTeams(ev, list); if (st.mine) T.push(st.mine); store.load({ teams: T, entries: T.map(t => ({ id: t.id, name: t.name, owner: t.owner, at: t.at, full: teamProblems(t, ev, BY).length === 0, proj: sumOf(t) })), results: fakeResults(ev, list, i), game: { ...st.game, lock: i ? "locked" : "open" } }); }
+const practice = () => { if (DEMO && st.entries.length < 2) sim(0); };   /* a practice Showdown needs practice friends */
 const mut = (d, fn, ok) => store.mutateDiv(d, fn).then(() => ok && toast(ok)).catch(oops);
 function arm(k, go) { if (ui.armed === k) { ui.armed = ""; go(); } else { ui.armed = k; setTimeout(() => { if (ui.armed === k) { ui.armed = ""; render(); } }, 5000); } render(true); }
 function addArcher(id) {
@@ -307,9 +367,19 @@ document.addEventListener("click", async e => {
   else if (a === "sort") { ui.sort = b.dataset.v; ui.show = 100; $("#arows").innerHTML = archerRows(); }
   else if (a === "adiv") { ui.adiv = b.dataset.d; ui.show = 100; render(true); } else if (a === "div") { ui.div = b.dataset.d; render(true); }
   else if (a === "cdiv") { ui.cdiv = b.dataset.d; ui.preview = null; ui.order = null; render(true); }
-  else if (a === "google") store.google().catch(authErr); else if (a === "signout") { clearTimeout(saveT); me = BLANK(); dirty = false; note = ""; try { localStorage.removeItem(DRAFT); } catch {} store.signOut(); }
+  else if (a === "google") store.google().catch(authErr); else if (a === "signout") { clearTimeout(saveT); ui.sd = ui.showForm = null; me = BLANK(); dirty = false; note = ""; try { localStorage.removeItem(DRAFT); } catch {} store.signOut(); }
   else if (a === "reset") { const v = $("#emailform").e.value.trim(); if (!v) return toast("Type your email first."); store.reset(v).then(() => toast("Password reset email sent.")).catch(authErr); }
   else if (a === "delpost") store.delPost(id).catch(oops);
+  else if (a === "shows") { ui.sd = ui.showForm = null; ui.armed = ""; render(true); scrollTo(0, 0); }
+  else if (a === "show") { toShow(id); scrollTo(0, $("#nav").offsetTop - 8); }
+  else if (a === "showform") { ui.showForm = b.dataset.v; ui.sd = null; if (inviteCode()) location.hash = "showdowns"; else render(true); const f = $("#main form input"); if (f) f.focus(); }
+  else if (a === "showjoin") { if (ui.busy) return; ui.busy = true; b.disabled = true; practice(); store.joinShow(ui.inv).then(x => { toast("You're in"); toShow(x); }).catch(showErr); }
+  else if (a === "showsend" || a === "showcopy") { const s = st.shows.find(x => x.id === id); if (!s) return; if (a === "showsend" && navigator.share && matchMedia("(pointer:coarse)").matches) navigator.share({ text: inviteText(s), url: inviteUrl(s) }).catch(e => e.name === "AbortError" || copyInvite(s, true)); else copyInvite(s, a === "showsend"); }
+  else if (a === "showkick" || a === "showrecode" || a === "showend") { ui.mng = id;
+    if (a === "showkick") arm("kick" + id + b.dataset.u, () => store.kickShow(id, b.dataset.u).then(() => toast("Removed. Get a new code so they can't rejoin.")).catch(showErr));
+    else if (a === "showrecode") arm(a + id, () => store.recodeShow(id).then(() => toast("New code ready")).catch(showErr));
+    else arm(a + id, () => store.endShow(id).then(() => { ui.sd = null; render(true); toast("Showdown ended"); }).catch(showErr)); }
+  else if (a === "showleave") arm(a + id, () => store.leaveShow(id).then(() => { ui.sd = null; render(true); toast("You left the Showdown"); }).catch(showErr));
   else if (!st.commish) return;
   else if (a === "elim") mut(d, r => { const E = { ...r.elim }, m = b.dataset.m; if (E[m] === id) delete E[m]; else E[m] = id; const D = divResult(r, DIV[d]); return { ...r, elim: pruneElim(r.seeds, D.cut, D.finalists, E), fin: null, up: {} }; });
   else if (a === "up") mut(d, r => { const U = { ...r.up }, m = b.dataset.m; if (U[m] === id) delete U[m]; else U[m] = id; return { ...r, up: pruneUp(r.fin, U) }; });
@@ -322,12 +392,14 @@ document.addEventListener("click", async e => {
   else if (a === "contacts") store.contacts().then(c => { ui.contacts = c; render(true); }).catch(oops);
   else if (a === "rmteam") arm("rm" + id, () => store.removeTeam(id).catch(oops));
   else if (a === "wipe") store.wipe();
-  else if (a === "sim") { const T = fakeTeams(ev, list); if (st.mine) T.push(st.mine); store.load({ teams: T, entries: T.map(t => ({ id: t.id, name: t.name, owner: t.owner, at: t.at, full: teamProblems(t, ev, BY).length === 0, proj: sumOf(t) })), results: fakeResults(ev, list, i), game: { ...st.game, lock: i ? "locked" : "open" } }); toast(i ? "Practice results loaded" : "Practice teams loaded"); }
+  else if (a === "sim") { sim(i); toast(i ? "Practice results loaded" : "Practice teams loaded"); }
 });
 document.addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)), d = ui.cdiv; if (document.activeElement) document.activeElement.blur();
   if (f.id === "emailform") { ui.authUp = true; const up = e.submitter && e.submitter.name === "up"; (up ? store.emailUp(v.e.trim(), v.p, v.n.trim()) : store.emailIn(v.e.trim(), v.p)).catch(authErr); }
   else if (f.id === "post") { const t = v.t.trim(); if (t) store.post(t).then(() => { f.reset(); render(true); }).catch(oops); }
+  else if (f.id === "showstart") { const n = cleanName(v.n); if (!n) return toast("Give it a name first."); if (ui.busy) return; ui.busy = true; practice(); store.startShow(n).then(x => { toast("Your Showdown is ready"); toShow(x); }).catch(showErr); }
+  else if (f.id === "showcode") { const c = cleanCode(v.c); if (!c) return toast("A code has 6 letters and numbers."); ui.showForm = null; location.hash = "join/" + c; }
   else if (!st.commish) return;
   else if (f.id === "game") { /* Central time, allowing for daylight saving on the chosen date */
     const guess = Date.parse(v.at + ":00Z"), off = guess - Date.parse(new Date(guess).toLocaleString("sv-SE", { timeZone: "America/Chicago" }).replace(" ", "T") + "Z"); store.setGame({ lockAt: guess + off, lock: v.lock, picks: ev.slots.length }).then(() => toast("League saved")).catch(oops); }
@@ -341,11 +413,12 @@ document.addEventListener("submit", async e => {
 });
 document.addEventListener("input", e => {
   if (e.target.id === "tname") { me.name = e.target.value; dirty = true; try { localStorage.setItem(DRAFT, JSON.stringify(me)); } catch {} queueSave(); showEntry(); }
+  else if (e.target.form && e.target.form.id === "showstart") { const n = cleanName(e.target.value); $("#showas").innerHTML = n ? `It will show as <b>${esc(n)} Showdown</b>.` : ""; }
   else if (e.target.id === "aq") { ui.q = e.target.value; ui.show = 100; $("#arows").innerHTML = archerRows(); }
 });
 document.addEventListener("change", e => { const s = e.target.closest && e.target.closest("[data-link]"); if (s && ui.preview && ui.preview.links) ui.preview.links[s.dataset.d + "|" + s.dataset.n] = s.value; });
 document.addEventListener("focusout", () => setTimeout(() => { if (waiting) render(); }, 150));
-addEventListener("hashchange", () => { if (route() !== "archers") ui.slot = null; ui.armed = ""; render(true); });
+addEventListener("hashchange", () => { if (route() !== "archers") ui.slot = null; if (route() !== "showdowns") ui.sd = ui.showForm = null; ui.armed = ""; if (SHOWS) lookUp(); render(true); });
 setInterval(() => { if (st) head(); }, 30000); setInterval(() => { if (st) clock(); }, 1000);
 
 document.title = `${ev.title.join(" ")} · Ringer Fantasy Games`;

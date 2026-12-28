@@ -6,17 +6,18 @@ const W=window.__fb??={d:{},s:[],denied:[],auth:null,u:null};const now=()=>{cons
 const open=()=>{const g=W.d['games/lancaster-2027'];return g&&(g.lock=='open'||(g.lock=='auto'&&Date.now()<g.lockAt.toMillis()))};
 const snap=p=>({id:p.split('/').pop(),exists:()=>p in W.d,data:()=>W.d[p]});
 const kids=p=>Object.keys(W.d).filter(k=>k.startsWith(p+'/')&&!k.slice(p.length+1).includes('/'));
-const fire=()=>W.s.forEach(x=>x());const put=(p,v,m)=>{const o={...v};for(const k in o)if(o[k]==='TS')o[k]=now();W.d[p]=m?{...W.d[p],...o}:o};
+const fire=()=>W.s.forEach(x=>x());const put=(p,v,m)=>{const o={...v};for(const k in o){if(o[k]==='TS')o[k]=now();const c=(W.d[p]||{})[k]||[];if(o[k]&&o[k].U)o[k]=[...new Set([...c,o[k].U])];else if(o[k]&&o[k].R)o[k]=c.filter(x=>x!==o[k].R)}W.d[p]=m?{...W.d[p],...o}:o};
 const allowed=(p,w)=>{if(/\/(teams|entries)\//.test(p)&&w&&!open()){W.denied.push(p);throw{code:'permission-denied'}}};
 export const initializeApp=()=>({}),getFirestore=()=>({}),getAuth=()=>W;
 export const doc=(b,...p)=>({p:p.join('/')}),collection=(b,...p)=>({p:p.join('/'),c:1}),query=c=>c,orderBy=()=>0,limit=()=>0,serverTimestamp=()=>'TS';
 export const Timestamp={fromMillis:m=>({toMillis:()=>m})};
-export function onSnapshot(r,f,e){const go=()=>{if(r.c&&r.p.endsWith('/teams')&&open()){W.denied.push('list teams');return e&&e({code:'permission-denied'})}f(r.c?{docs:kids(r.p).map(snap)}:snap(r.p))};W.s.push(go);setTimeout(go);return()=>{W.s=W.s.filter(x=>x!=go)}}
+export function onSnapshot(r,f,e){const go=()=>{const sd=r.p.match(/^showdowns\/([^/]+)/);if(sd&&!W.d['showdowns/'+sd[1]+'/members/'+(W.me&&W.me.uid)]){return e&&e({code:'permission-denied'})}if(r.c&&r.p.endsWith('/teams')&&open()){W.denied.push('list teams');return e&&e({code:'permission-denied'})}f(r.c?{docs:kids(r.p).map(snap)}:snap(r.p))};W.s.push(go);setTimeout(go);return()=>{W.s=W.s.filter(x=>x!=go)}}
+export const arrayUnion=x=>({U:x}),arrayRemove=x=>({R:x});
 export const setDoc=async(r,v,o)=>{put(r.p,v,o&&o.merge);fire()},getDoc=async r=>snap(r.p),getDocs=async r=>({docs:kids(r.p).map(snap)}),deleteDoc=async r=>{delete W.d[r.p];fire()},addDoc=async(r,v)=>{put(r.p+'/x'+Math.random(),v);fire()};
-export const writeBatch=()=>{const q=[];return{set:(r,v)=>q.push([r.p,v]),delete:r=>q.push([r.p]),commit:async()=>{q.forEach(([p,v])=>v&&allowed(p,1));q.forEach(([p,v])=>v?put(p,v):delete W.d[p]);fire()}}};
+export const writeBatch=()=>{const q=[];return{set:(r,v,o)=>q.push([r.p,v,o&&o.merge]),update:(r,v)=>q.push([r.p,v,1]),delete:r=>q.push([r.p]),commit:async()=>{q.forEach(([p,v])=>v&&allowed(p,1));q.forEach(([p,v,m])=>v?put(p,v,m):delete W.d[p]);fire()}}};
 export const runTransaction=async(d,f)=>{await f({get:async r=>snap(r.p),set:(r,v)=>put(r.p,v)});fire()};
 export class GoogleAuthProvider{setCustomParameters(){}}
-export const onAuthStateChanged=(a,f)=>{W.auth=f;setTimeout(()=>f(null))},signInWithPopup=async()=>W.auth(window.__who),signOut=async()=>W.auth(null);
+export const onAuthStateChanged=(a,f)=>{W.auth=f;setTimeout(()=>f(null))},signInWithPopup=async()=>{W.me=W.currentUser=window.__who;return W.auth(window.__who)},signOut=async()=>{W.me=W.currentUser=null;return W.auth(null)};
 export const signInWithEmailAndPassword=async()=>{},createUserWithEmailAndPassword=async()=>{},updateProfile=async()=>{},sendPasswordResetEmail=async()=>{};
 """
 class Q(http.server.SimpleHTTPRequestHandler):
@@ -71,3 +72,47 @@ with sync_playwright() as p:
     assert pg.locator(".board > li").count() == 2; pg.click("nav a[href='#team']"); assert not pg.locator("[data-a=pick]").count() and not pg.locator("#tname").count()
     b.close()
 assert not errs, errs; print("live-path checks passed")
+
+# Showdowns
+with sync_playwright() as p:
+    b = p.chromium.launch(); c = b.new_context(permissions=["clipboard-read", "clipboard-write"]); pg = c.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.route("**/fonts.g*/**", lambda r: r.abort()); pg.route("**/www.gstatic.com/**", lambda r: r.fulfill(body=FAKE, content_type="text/javascript", headers={"Access-Control-Allow-Origin": "*"}))
+    pg.route("**/js/events.js*", lambda r: r.fulfill(body=open("js/events.js").read().replace("showdowns: false", "showdowns: true"), content_type="text/javascript"))
+    L = f"http://127.0.0.1:{srv.server_port}/lancaster-2027/"; pg.goto(L); pg.wait_for_selector(".slot")
+    ids = pg.evaluate("""async()=>{const l=(await (await fetch('../data/lancaster-2027.json')).json()).list;return [0,1,2].map(k=>['OP','WOP','MOP','OPEN','WO','BH','BB','WBB','LB','RC','WRC'].map(d=>l.filter(a=>a.d===d&&a.p!=null)[k].id))}""")
+    pg.evaluate("""ids=>{const W=window.__fb,t=x=>({toMillis:()=>x}),G='games/lancaster-2027';W.d[G]={lock:'auto',lockAt:t(Date.now()+9e8),picks:11};['ann','bob','cat'].forEach((u,i)=>{W.d[G+'/teams/'+u]={name:'Team '+u,picks:ids[i],cap:ids[i][0],owner:u,at:t(1e12+i)};W.d[G+'/entries/'+u]={name:'Team '+u,owner:u,full:true,proj:[300,200,100][i],at:t(1e12+i)}});W.s.forEach(f=>f())}""", ids)
+    def who(u, page="showdowns"):
+        if pg.locator("[data-a=signout]").count(): pg.click("[data-a=signout]")
+        pg.evaluate("u=>window.__who={uid:u,email:u+'@x.com',emailVerified:true,displayName:u[0].toUpperCase()+u.slice(1)}", u)
+        if not pg.locator("[data-a=google]").count(): pg.click("nav a[href='#team']")
+        pg.click("[data-a=google]"); pg.wait_for_selector("[data-a=signout]")
+        if page: pg.click(f"nav a[href='#{page}']"); pg.wait_for_timeout(120)
+    who("ann"); assert "not in one yet" in pg.inner_text("#main")
+    pg.click("[data-v=start]"); pg.fill("#showstart input", "Booth Family showdown"); assert "Booth Family Showdown" in pg.inner_text("#showas"); pg.click("#showstart button"); pg.wait_for_selector(".code")
+    code = pg.inner_text(".code"); pg.click("[data-a=showsend]"); pg.wait_for_timeout(100); clip = pg.evaluate("navigator.clipboard.readText()"); assert code in clip and clip.endswith("#join/" + code), clip
+    # a friend opens the link signed out, signs in there, and joins
+    pg.click("[data-a=signout]"); pg.evaluate("h=>location.hash=h", "join/" + code); pg.wait_for_selector("text=You're invited to the Booth Family Showdown"); assert "Sign in below" in pg.inner_text("#main")
+    pg.evaluate("window.__who={uid:'bob',email:'bob@x.com',emailVerified:true,displayName:'Bob'}"); pg.click("[data-a=google]"); pg.click("[data-a=showjoin]"); pg.wait_for_selector(".you"); s = pg.inner_text("#main")
+    assert "2nd" in s and "Team ann" in s and "Team bob" in s and "Team cat" not in s and "Manage" not in s, s
+    assert not any(k in s for k in ids[0]), "picks leaked"
+    # opening the same link again goes straight in; a wrong code says so
+    pg.click("nav a[href='#team']"); pg.evaluate("h=>location.hash=h", "join/" + code); pg.wait_for_selector(".you"); pg.evaluate("location.hash='join/ZZZZZZ'"); pg.wait_for_selector("text=That code didn't work")
+    # someone with no team yet, joining by typing the code
+    who("dan"); pg.click("[data-v=code]"); pg.fill("#showcode input", code.lower()); pg.click("#showcode button"); pg.click("[data-a=showjoin]"); pg.wait_for_selector("text=No team yet")
+    assert "You have no team" not in pg.inner_text("#main"); assert not pg.locator(".you").count()
+    # the person who started it removes Dan and changes the code
+    who("ann"); pg.click("[data-a=show]"); pg.click(".manage summary"); k = pg.locator("[data-a=showkick][data-u=dan]"); k.click(); pg.wait_for_timeout(60); pg.locator("[data-a=showkick][data-u=dan]").click(); pg.wait_for_timeout(150)
+    assert not pg.evaluate("Object.keys(window.__fb.d).some(k=>k.endsWith('/members/dan'))")
+    pg.locator(".manage").evaluate("e=>e.open=true"); pg.click("[data-a=showrecode]"); pg.click("[data-a=showrecode]"); pg.wait_for_timeout(200); new = pg.inner_text(".code"); assert new != code
+    codes = pg.evaluate("Object.keys(window.__fb.d).filter(k=>k.startsWith('showdownCodes/'))"); assert codes == ["showdownCodes/" + new], codes
+    who("dan"); assert "not in one yet" in pg.inner_text("#main"); assert pg.evaluate("window.__fb.d['showdownPlayers/dan'].sids.length") == 0
+    # after the lock: shows on My Team, picks open up, real places
+    pg.evaluate("()=>{window.__fb.d['games/lancaster-2027'].lock='locked';window.__fb.s.forEach(f=>f())}"); who("bob", "team"); pg.wait_for_selector(".strip"); assert "of 2" in pg.inner_text(".strip"); pg.click(".strip [data-a=show]"); pg.wait_for_selector(".board details"); assert pg.locator(".board > li").count() == 2
+    pg.evaluate("i=>{window.__fb.d['games/lancaster-2027/data/r_OP']={q:{[i]:{s:650,x:50,t:5}},names:{}};window.__fb.s.forEach(f=>f())}", ids[1][0]); pg.wait_for_timeout(150); assert "1st" in pg.inner_text(".you") and "48 ahead of 2nd" in pg.inner_text(".you"), pg.inner_text(".you")
+    pg.click("[data-a=showleave]"); pg.click("[data-a=showleave]"); pg.wait_for_selector("text=not in one yet")
+    who("ann"); pg.click("[data-a=show]"); pg.locator(".manage").evaluate("e=>e.open=true"); pg.click("[data-a=showend]"); pg.click("[data-a=showend]"); pg.wait_for_selector("text=not in one yet")
+    left = pg.evaluate("Object.keys(window.__fb.d).filter(k=>/^showdown(s|Codes)/.test(k))"); assert not left, left
+    # hidden while switched off
+    pg.unroute("**/js/events.js*"); pg.goto(L + "?off=1#showdowns"); pg.wait_for_selector(".slot"); assert not pg.locator("nav a[href='#showdowns']").count() and "Build your team" in pg.inner_text("#main")
+    b.close()
+assert not errs, errs; print("showdown checks passed")

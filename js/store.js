@@ -5,8 +5,9 @@
      games/<id>/data/<doc>       "roster" and one "r_<division>" results document per division
      games/<id>/posts, contacts  league talk; player emails (commissioners only)
    Practice mode (?demo=1) keeps the same shape in this browser only. */
+import { liveShows, demoShows } from "./showdowns.js?v=1";
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
-const blank = () => ({ ready: false, user: null, commish: false, game: null, roster: null, results: {}, entries: [], teams: [], mine: null, posts: [], err: "" });
+const blank = () => ({ ready: false, user: null, commish: false, game: null, roster: null, results: {}, entries: [], teams: [], mine: null, posts: [], shows: [], showsReady: false, err: "" });
 
 export function isLocked(ev, game) {
   const l = game && game.lock || "auto";
@@ -28,8 +29,9 @@ export async function liveStore(lid, ev, onChange) {
   F.onSnapshot(col("entries"), s => { st.entries = s.docs.map(d => ({ id: d.id, ...d.data(), at: ms(d.data().at) || Date.now() })); emit(); }, fail("entries"));
   F.onSnapshot(F.query(col("posts"), F.orderBy("at", "desc"), F.limit(60)), s => { st.posts = s.docs.map(d => ({ id: d.id, ...d.data(), at: ms(d.data().at) || Date.now() })); emit(); }, fail("posts"));
 
+  const shows = liveShows(F, db, st, () => emit(), () => auth.currentUser ? auth.currentUser.uid : "");
   const api = {
-    st, demo: false,
+    ...shows, st, demo: false,
     /* Everyone's picks can only be read once lineups are locked */
     refresh() {
       const want = isLocked(ev, st.game) ? "all" : "";
@@ -63,7 +65,7 @@ export async function liveStore(lid, ev, onChange) {
   async function setUser(u) {
     if (offMine) { offMine(); offMine = null; }
     st.mine = null; st.mineReady = false; st.commish = false;
-    st.user = u ? { uid: u.uid, email: u.email || "", name: (u.displayName || (u.email || "Player").split("@")[0]).slice(0, 60) } : null; emit();
+    st.user = u ? { uid: u.uid, email: u.email || "", name: (u.displayName || (u.email || "Player").split("@")[0]).slice(0, 60) } : null; if (ev.showdowns) shows.user(st.user); emit();
     if (!u) return;
     offMine = F.onSnapshot(doc("teams", u.uid), s => { st.mine = s.exists() ? { id: u.uid, ...s.data(), at: ms(s.data().at) } : null; st.mineReady = true; emit(); },
       e => { console.warn("mine", e); st.mineReady = true; emit(); });
@@ -81,11 +83,11 @@ export async function demoStore(lid, ev, onChange) {
   const K = "rfg-demo:" + lid, st = blank(); let saved = {};
   try { saved = JSON.parse(localStorage.getItem(K) || "{}"); } catch {}
   Object.assign(st, { ready: true, mineReady: true, commish: true, user: { uid: "me", name: "You", email: "" }, game: { lock: "open", lockAt: +new Date(ev.lockAt) } }, saved);
-  const push = () => { try { localStorage.setItem(K, JSON.stringify({ game: st.game, roster: st.roster, results: st.results, entries: st.entries, teams: st.teams, mine: st.mine, posts: st.posts })); } catch {} onChange(st); };
+  const push = () => { try { localStorage.setItem(K, JSON.stringify({ game: st.game, roster: st.roster, results: st.results, entries: st.entries, teams: st.teams, mine: st.mine, posts: st.posts, shows: st.shows })); } catch {} onChange(st); };
   const upsert = (L, x) => [...L.filter(y => y.id !== x.id), x];
   setTimeout(() => onChange(st));
   return {
-    st, demo: true, refresh() {}, google: async () => {}, signOut: async () => {}, contacts: async () => [],
+    ...demoShows(st, push), st, demo: true, refresh() {}, google: async () => {}, signOut: async () => {}, contacts: async () => [],
     async saveTeam(t) { const at = Date.now(); st.mine = { id: "me", owner: "You", ...t, at }; st.teams = upsert(st.teams, st.mine);
       st.entries = upsert(st.entries, { id: "me", name: t.name, owner: "You", full: t.picks.every(Boolean) && !!t.cap, at }); push(); },
     async saveProj(t, proj) { st.entries = st.entries.map(e => e.id === "me" ? { ...e, proj } : e); push(); },

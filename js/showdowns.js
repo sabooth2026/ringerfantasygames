@@ -1,0 +1,57 @@
+/* Fantasy Showdowns: you against your friends. One team counts in all of them, so a Showdown is only a list of people.
+     showdowns/<id>               name, who started it, and the code to join: members only
+     showdowns/<id>/members/<uid> who's in: members only
+     showdownCodes/<code>         what the code opens: anyone who has the code, never listed
+     showdownPlayers/<uid>        which Showdowns this person is in: private to them
+   They sit outside games/, so they carry over from one tournament to the next. */
+const ABC = "BCDFGHJKMNPQRSTVWXYZ23456789";   /* no vowels or look-alikes, so a code can't spell anything or be misread */
+const pick = (n, abc) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => abc[x % abc.length]).join("");
+export const newCode = () => pick(6, ABC), newId = () => pick(20, "abcdefghijkmnpqrstuvwxyz23456789");
+/* What someone typed or pasted -> a code, or "" */
+export const cleanCode = s => { const t = String(s || ""), m = t.match(/join\/([A-Za-z0-9]{6})/), c = (m ? m[1] : t.replace(/[^A-Za-z0-9]/g, "")).toUpperCase(); return /^[A-Z2-9]{6}$/.test(c) ? c : ""; };
+export const cleanName = s => String(s || "").replace(/\s+/g, " ").trim().replace(/\s*(fantasy\s+)?showdown$/i, "").trim().slice(0, 30);
+export const MAX_SHOWS = 20;
+const gone = e => e && (e.code === "permission-denied" || e.code === "not-found"), oops = c => Object.assign(new Error(c), { code: c });
+
+/* uid() = the account signed in right now. Signing out can make a listener fail just before we hear about it, and that must not take anyone off a list */
+export function liveShows(F, db, st, emit, uid) {
+  const D = (...p) => F.doc(db, ...p), L = {}; let offMe = null, who = "", ids = [];
+  const publish = () => { st.shows = ids.map(id => L[id] && L[id].info && L[id].members ? { id, ...L[id].info, members: L[id].members } : null).filter(Boolean); emit(); };
+  const drop = id => { if (L[id]) { L[id].off.forEach(f => f()); delete L[id]; } };
+  const forget = async id => { if (uid() !== who) return; drop(id); ids = ids.filter(x => x !== id); publish(); if (who) try { await F.setDoc(D("showdownPlayers", who), { sids: F.arrayRemove(id) }, { merge: true }); } catch (e) { console.warn("showdown list", e); } };
+  function watch(id) {
+    if (L[id]) return; const w = L[id] = { off: [], info: null, members: null }, bad = e => { if (gone(e)) forget(id); else console.warn("showdown", e); };
+    w.off.push(F.onSnapshot(D("showdowns", id), s => { if (!s.exists()) { if (!s.metadata || !s.metadata.fromCache) forget(id); return; } const d = s.data(); w.info = { name: d.name, by: d.by, owner: d.owner, code: d.code }; publish(); }, bad));
+    w.off.push(F.onSnapshot(F.collection(db, "showdowns", id, "members"), s => { const M = s.docs.map(d => ({ id: d.id, name: d.data().name })); if (!M.some(m => m.id === who)) { if (!s.metadata || !s.metadata.fromCache) forget(id); return; } w.members = M; publish(); }, bad));
+  }
+  const me = () => { if (!st.user) throw oops("signed-out"); return st.user; };
+  const mine = (b, id, code) => { const u = me(); b.set(D("showdowns", id, "members", u.uid), { name: u.name, code, at: F.serverTimestamp() }); b.set(D("showdownPlayers", u.uid), { sids: F.arrayUnion(id) }, { merge: true }); };
+  const find = id => { const s = (st.shows || []).find(x => x.id === id); if (!s) throw oops("not-found"); return s; };
+  const room = () => { if (ids.length >= MAX_SHOWS) throw oops("too-many"); };
+  /* A code that's already taken is refused by the database, so try another */
+  async function tryCodes(fn) { for (let i = 0; ; i++) { const c = newCode(); if ((await F.getDoc(D("showdownCodes", c))).exists()) { if (i > 4) throw oops("busy"); continue; } await fn(c); return c; } }
+  return {
+    user(u) { if (offMe) { offMe(); offMe = null; } Object.keys(L).forEach(drop); ids = []; who = u ? u.uid : ""; st.shows = []; st.showsReady = !u; if (!u) return;
+      offMe = F.onSnapshot(D("showdownPlayers", who), s => { ids = s.exists() ? s.data().sids || [] : []; Object.keys(L).forEach(id => ids.includes(id) || drop(id)); ids.forEach(watch); st.showsReady = true; publish(); }, e => { console.warn("showdowns", e); st.showsReady = true; emit(); }); },
+    async startShow(name) { room(); const u = me(), id = newId();
+      await tryCodes(async code => { const b = F.writeBatch(db); b.set(D("showdowns", id), { name, by: u.uid, owner: u.name, code, at: F.serverTimestamp() }); b.set(D("showdownCodes", code), { sid: id, name, owner: u.name, by: u.uid }); mine(b, id, code); await b.commit(); }); return id; },
+    async lookShow(code) { const s = await F.getDoc(D("showdownCodes", code)); if (!s.exists()) throw oops("not-found"); return { code, ...s.data() }; },
+    async joinShow(inv) { room(); const b = F.writeBatch(db); mine(b, inv.sid, inv.code); await b.commit(); return inv.sid; },
+    async leaveShow(id) { const u = me(); await F.deleteDoc(D("showdowns", id, "members", u.uid)); await forget(id); },
+    async kickShow(id, uid) { await F.deleteDoc(D("showdowns", id, "members", uid)); },
+    async recodeShow(id) { const s = find(id); await tryCodes(async code => { const b = F.writeBatch(db); b.update(D("showdowns", id), { code }); b.set(D("showdownCodes", code), { sid: id, name: s.name, owner: s.owner, by: s.by }); b.delete(D("showdownCodes", s.code)); await b.commit(); }); },
+    async endShow(id) { const s = find(id), b = F.writeBatch(db); s.members.forEach(m => b.delete(D("showdowns", id, "members", m.id))); b.delete(D("showdownCodes", s.code)); b.delete(D("showdowns", id)); await b.commit(); await forget(id); },
+  };
+}
+
+/* Practice mode: practice players join whatever you start, and any code opens a practice Showdown */
+export function demoShows(st, push) {
+  const bots = (n, skip) => st.entries.filter(e => e.id !== "me").slice(skip, skip + n).map(e => ({ id: e.id, name: e.owner })), you = () => ({ id: "me", name: "You" });
+  const upd = (id, f) => { st.shows = st.shows.map(s => s.id === id ? f(s) : s); push(); }; st.shows ||= []; st.showsReady = true;
+  return { user() {},
+    async startShow(name) { const id = newId(); st.shows = [...st.shows, { id, name, by: "me", owner: "You", code: newCode(), members: [you(), ...bots(5, st.shows.length * 5)] }]; push(); return id; },
+    async lookShow(code) { return { code, sid: "p" + code, name: "Practice Friends", owner: "Practice player 1", by: "bot0" }; },
+    async joinShow(i) { if (!st.shows.some(s => s.id === i.sid)) st.shows = [...st.shows, { id: i.sid, name: i.name, by: i.by, owner: i.owner, code: i.code, members: [you(), ...bots(7, 0)] }]; push(); return i.sid; },
+    async leaveShow(id) { st.shows = st.shows.filter(s => s.id !== id); push(); }, async endShow(id) { st.shows = st.shows.filter(s => s.id !== id); push(); },
+    async kickShow(id, uid) { upd(id, s => ({ ...s, members: s.members.filter(m => m.id !== uid) })); }, async recodeShow(id) { upd(id, s => ({ ...s, code: newCode() })); } };
+}
