@@ -1,5 +1,5 @@
-import { EVENTS } from "./events.js";
-import { divResult, points, standings, teamProblems, slotOk, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js";
+import { EVENTS } from "./events.js?v=4";
+import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=4";
 import { fold, key, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js";
 import { liveStore, demoStore, isLocked } from "./store.js";
 import { fakeTeams, fakeResults } from "./demo.js";
@@ -35,7 +35,8 @@ function changed(s) {
   if (!st.user) seen = "";
   else if (who && who !== seen) { seen = who; if (st.mine) dirty = false; else if (me.name.trim() && me.picks.some(Boolean) && canSave()) { dirty = true; queueSave(); } }
   if (st.mine && !dirty && !saving) me = { name: st.mine.name || "", picks: ev.slots.map((_, i) => (st.mine.picks || [])[i] || null), cap: st.mine.cap || null };
-  render();
+  if (list.length && !locked()) me.picks = reseat(me.picks, ev.slots, BY);
+  render(); showEntry();
 }
 
 /* ---------- saving my team ---------- */
@@ -49,6 +50,15 @@ async function doSave() {
   catch (e) { saving = false; note = "Not saved"; oops(e); }
   const s = $("#savenote"); if (s) s.textContent = note;
 }
+
+/* Says plainly whether this team is in the league, right under its name */
+function entryLine() {
+  if (locked()) return "";
+  if (st.user && st.mine) { const p = teamProblems(me, ev, BY).length; return `<p class="entry in"><b>You're in the league.</b> ${p ? "Finish your lineup before it locks." : "Your lineup is complete."} Changes save by themselves.</p>`; }
+  if (!me.name.trim() && !me.picks.some(Boolean)) return "";
+  return `<p class="entry"><b>You're not entered yet.</b> ${!st.user ? "Sign in to enter this team." : !me.name.trim() ? "Type a team name above to save your picks and enter." : canSave() ? "Saving your team…" : "Your picks are kept on this device for now."}</p>`;
+}
+const showEntry = () => { const e = $("#entry"); if (e) e.innerHTML = entryLine(); };
 
 /* ---------- views ---------- */
 function signIn() {
@@ -69,7 +79,7 @@ function teamView() {
     ${a && any ? `<b class="pts">${p ? n1(p.tot * (c ? ev.captain : 1)) : 0}</b>` : a && a.p != null ? `<span class="proj"><b>${Math.round(a.p * (c ? ev.captain : 1))}</b><small>projected</small></span>` : ""}
     ${a && !L ? `<div class="acts"><button class="cbtn" data-a="drop" data-i="${i}" aria-label="Remove ${esc(a.n)}">✕</button></div>` : ""}</li>`; }).join("");
   return `${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>
-  ${L ? "" : `<label class="tname">Team name<input id="tname" maxlength="40" value="${esc(me.name)}" placeholder="Name your team"></label>`}
+  ${L ? "" : `<label class="tname">Team name<input id="tname" maxlength="40" value="${esc(me.name)}" placeholder="Name your team"></label><div id="entry" role="status">${entryLine()}</div>`}
   <ol class="roster">${rows}</ol></section>
   <aside><section class="card panel">${any ? "" : teamProj()}${tot && any ? `<p class="lbl">Points</p><div class="big">${n1(tot.pts)}</div><p>${ord(tot.place)} of ${st.teams.length} teams</p>` : `<p><b>${filled} of ${ev.slots.length}</b> archers picked</p>`}
   ${L ? `<p class="mut">${st.user && !st.mine ? "This account doesn't have a team in this league." : "Lineups are locked. Good luck!"}</p>` : probs.length ? `<ul class="todo">${probs.slice(0, 4).map(x => `<li>${esc(x)}</li>`).join("")}${probs.length > 4 ? `<li>and ${probs.length - 4} more</li>` : ""}</ul>` : `<p class="ok">Your lineup is complete.</p>`}
@@ -282,7 +292,7 @@ document.addEventListener("submit", async e => {
   else if (f.id === "start") { const cut = +v.cut; mut(d, r => ({ q: r.q || {}, names: r.names || {}, alias: r.alias || {}, cut, seeds: ranking(r.q).slice(0, cut).map(x => x.id), elim: {}, fin: null, up: {} }), "Bracket started"); }
 });
 document.addEventListener("input", e => {
-  if (e.target.id === "tname") { me.name = e.target.value; dirty = true; try { localStorage.setItem(DRAFT, JSON.stringify(me)); } catch {} queueSave(); }
+  if (e.target.id === "tname") { me.name = e.target.value; dirty = true; try { localStorage.setItem(DRAFT, JSON.stringify(me)); } catch {} queueSave(); showEntry(); }
   else if (e.target.id === "aq") { ui.q = e.target.value; ui.show = 100; $("#arows").innerHTML = archerRows(); }
 });
 document.addEventListener("change", e => { const s = e.target.closest && e.target.closest("[data-link]"); if (s && ui.preview && ui.preview.links) ui.preview.links[s.dataset.d + "|" + s.dataset.n] = s.value; });

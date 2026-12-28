@@ -25,6 +25,7 @@ form{display:grid;gap:12px;margin:0 0 14px}form .btn{justify-self:start}.row,for
 .panel{background:var(--blue);border-color:var(--blue);color:#fff;padding:26px}.panel .mut,.panel .ok{color:#fff}.panel .lbl{font-weight:700;margin:0}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,320px);gap:48px;align-items:start}.big{font:400 78px/1.05 var(--script);margin:4px 0 10px}
 .tname{margin-bottom:12px}.tname input{font-size:20px;font-weight:600}
+.entry{background:var(--gold);border-radius:8px;padding:12px 18px;margin:0 0 8px}.entry.in{background:var(--tint)}
 .roster,.list,.board,.mini,.ladder{list-style:none;padding:0}
 .slot,.list>li{display:flex;align-items:center;gap:16px;padding:13px 0;border-bottom:2px solid #000}.list>li{border-bottom:1px solid var(--line)}.list>li>div:first-child,.who{flex:1}.slot small,.list small,.who small,.mini small{display:block}.slot b,.list b,.board .who b{font-size:21px;line-height:1.25}.list small b{font-size:inherit}
 .num{flex:none;width:48px;text-align:center;font-size:22px;font-weight:700;color:var(--mut)}.board .num{width:36px}
