@@ -20,7 +20,7 @@ Practice mode, with make-believe teams and random scores kept in one browser: `/
 ## Adding a tournament
 The front page features the current big tournament and switches to the next one 3 days after it ends. Finished leagues move to Past leagues and stay online.
 1. In `js/events.js`, fill in the event: divisions, roster spots (any number up to 12), scoring, lock time, archer list file and front page wording. For a club or just-for-fun game, add `local: true`.
-2. Copy the `lancaster-2027` folder and name it after the event's id (for example `vegas-2027`). Update the title and description at the top of its `index.html`, which link previews use.
+2. Copy the `lancaster-2027` folder and name it after the event's id (for example `vegas-2027`). Update the title, description and `og:` lines at the top of its `index.html`, which link previews use. Add its preview image in `tools/make-art.py`.
 3. Set its status to `ready`, then open the league on its Commissioner tab.
 
 The database rules cover every league, so they don't need changing again. Vegas also needs its own scoring in `js/engine.js` first.
