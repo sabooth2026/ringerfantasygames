@@ -4,17 +4,17 @@ from playwright.sync_api import sync_playwright
 FAKE = r"""
 const W=window.__fb??={d:{},s:[],denied:[],auth:null,u:null};const now=()=>{const t=Date.now();return{toMillis:()=>t}};
 const open=()=>{const g=W.d['games/lancaster-2027'];return g&&(g.lock=='open'||(g.lock=='auto'&&Date.now()<g.lockAt.toMillis()))};
-const snap=p=>({id:p.split('/').pop(),exists:()=>p in W.d,data:()=>W.d[p]});
+const snap=p=>({metadata:{fromCache:false,hasPendingWrites:!!W.pend},id:p.split('/').pop(),exists:()=>p in W.d,data:()=>W.d[p]});
 const kids=p=>Object.keys(W.d).filter(k=>k.startsWith(p+'/')&&!k.slice(p.length+1).includes('/'));
 const fire=()=>W.s.forEach(x=>x());const put=(p,v,m)=>{const o={...v};for(const k in o){if(o[k]==='TS')o[k]=now();const c=(W.d[p]||{})[k]||[];if(o[k]&&o[k].U)o[k]=[...new Set([...c,o[k].U])];else if(o[k]&&o[k].R)o[k]=c.filter(x=>x!==o[k].R)}W.d[p]=m?{...W.d[p],...o}:o};
 const allowed=(p,w)=>{if(/\/(teams|entries)\//.test(p)&&w&&!open()){W.denied.push(p);throw{code:'permission-denied'}}};
 export const initializeApp=()=>({}),getFirestore=()=>({}),getAuth=()=>W;
 export const doc=(b,...p)=>({p:p.join('/')}),collection=(b,...p)=>({p:p.join('/'),c:1}),query=c=>c,orderBy=()=>0,limit=()=>0,serverTimestamp=()=>'TS';
 export const Timestamp={fromMillis:m=>({toMillis:()=>m})};
-export function onSnapshot(r,f,e){const go=()=>{const sd=r.p.match(/^showdowns\/([^/]+)/);if(sd&&!W.d['showdowns/'+sd[1]+'/members/'+(W.me&&W.me.uid)]){return e&&e({code:'permission-denied'})}if(r.c&&r.p.endsWith('/teams')&&open()){W.denied.push('list teams');return e&&e({code:'permission-denied'})}f(r.c?{docs:kids(r.p).map(snap)}:snap(r.p))};W.s.push(go);setTimeout(go);return()=>{W.s=W.s.filter(x=>x!=go)}}
+export function onSnapshot(r,f,e,e2){if(typeof f!=="function"){f=e;e=e2}const go=()=>{const sd=r.p.match(/^showdowns\/([^/]+)/);if(sd&&!W.d['showdowns/'+sd[1]+'/members/'+(W.me&&W.me.uid)]){return e&&e({code:'permission-denied'})}if(r.c&&r.p.endsWith('/teams')&&open()){W.denied.push('list teams');return e&&e({code:'permission-denied'})}f(r.c?{docs:kids(r.p).map(snap)}:snap(r.p))};W.s.push(go);setTimeout(go);return()=>{W.s=W.s.filter(x=>x!=go)}}
 export const arrayUnion=x=>({U:x}),arrayRemove=x=>({R:x});
 export const setDoc=async(r,v,o)=>{put(r.p,v,o&&o.merge);fire()},getDoc=async r=>snap(r.p),getDocs=async r=>({docs:kids(r.p).map(snap)}),deleteDoc=async r=>{delete W.d[r.p];fire()},addDoc=async(r,v)=>{put(r.p+'/x'+Math.random(),v);fire()};
-export const writeBatch=()=>{const q=[];return{set:(r,v,o)=>q.push([r.p,v,o&&o.merge]),update:(r,v)=>q.push([r.p,v,1]),delete:r=>q.push([r.p]),commit:async()=>{q.forEach(([p,v])=>v&&allowed(p,1));q.forEach(([p,v,m])=>v?put(p,v,m):delete W.d[p]);fire()}}};
+export const writeBatch=()=>{const q=[];return{set:(r,v,o)=>q.push([r.p,v,o&&o.merge]),update:(r,v)=>q.push([r.p,v,1]),delete:r=>q.push([r.p]),commit:async()=>{const early=q.filter(([p])=>p.startsWith('showdownPlayers/'));if(early.length){const keep=early.map(([p])=>[p,W.d[p]]);early.forEach(([p,v,m])=>put(p,v,m));W.pend=1;fire();W.pend=0;keep.forEach(([p,v])=>v?W.d[p]=v:delete W.d[p]);await new Promise(r=>setTimeout(r,40))}q.forEach(([p,v])=>v&&allowed(p,1));q.forEach(([p,v,m])=>v?put(p,v,m):delete W.d[p]);fire()}}};
 export const runTransaction=async(d,f)=>{await f({get:async r=>snap(r.p),set:(r,v)=>put(r.p,v)});fire()};
 export class GoogleAuthProvider{setCustomParameters(){}}
 export const onAuthStateChanged=(a,f)=>{W.auth=f;setTimeout(()=>f(null))},signInWithPopup=async()=>{W.me=W.currentUser=window.__who;return W.auth(window.__who)},signOut=async()=>{W.me=W.currentUser=null;return W.auth(null)};
@@ -105,7 +105,7 @@ with sync_playwright() as p:
     assert not pg.evaluate("Object.keys(window.__fb.d).some(k=>k.endsWith('/members/dan'))")
     pg.locator(".manage").evaluate("e=>e.open=true"); pg.click("[data-a=showrecode]"); pg.click("[data-a=showrecode]"); pg.wait_for_timeout(200); new = pg.inner_text(".code"); assert new != code
     codes = pg.evaluate("Object.keys(window.__fb.d).filter(k=>k.startsWith('showdownCodes/'))"); assert codes == ["showdownCodes/" + new], codes
-    who("dan"); assert "not in one yet" in pg.inner_text("#main"); assert pg.evaluate("window.__fb.d['showdownPlayers/dan'].sids.length") == 0
+    who("dan"); pg.wait_for_selector("text=not in one yet"); assert pg.evaluate("window.__fb.d['showdownPlayers/dan'].sids.length") == 0
     # after the lock: shows on My Team, picks open up, real places
     pg.evaluate("()=>{window.__fb.d['games/lancaster-2027'].lock='locked';window.__fb.s.forEach(f=>f())}"); who("bob", "team"); pg.wait_for_selector(".strip"); assert "of 2" in pg.inner_text(".strip"); pg.click(".strip [data-a=show]"); pg.wait_for_selector(".board details"); assert pg.locator(".board > li").count() == 2
     pg.evaluate("i=>{window.__fb.d['games/lancaster-2027/data/r_OP']={q:{[i]:{s:650,x:50,t:5}},names:{}};window.__fb.s.forEach(f=>f())}", ids[1][0]); pg.wait_for_timeout(150); assert "1st" in pg.inner_text(".you") and "48 ahead of 2nd" in pg.inner_text(".you"), pg.inner_text(".you")

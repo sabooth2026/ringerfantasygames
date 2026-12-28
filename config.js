@@ -1,4 +1,4 @@
-// Ringer Fantasy Games settings.
+// Fantasy Archery settings.
 // Edit this file once. Future updates only replace index.html, so these settings stay put.
 window.RINGER_CONFIG = {
   // From Firebase: gear icon > Project settings > General > Your apps > Config

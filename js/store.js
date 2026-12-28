@@ -5,7 +5,7 @@
      games/<id>/data/<doc>       "roster" and one "r_<division>" results document per division
      games/<id>/posts, contacts  league talk; player emails (commissioners only)
    Practice mode (?demo=1) keeps the same shape in this browser only. */
-import { liveShows, demoShows } from "./showdowns.js?v=1";
+import { liveShows, demoShows } from "./showdowns.js?v=2";
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const blank = () => ({ ready: false, user: null, commish: false, game: null, roster: null, results: {}, entries: [], teams: [], mine: null, posts: [], shows: [], showsReady: false, err: "" });
 

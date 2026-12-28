@@ -19,8 +19,9 @@ export function liveShows(F, db, st, emit, uid) {
   const publish = () => { st.shows = ids.map(id => L[id] && L[id].info && L[id].members ? { id, ...L[id].info, members: L[id].members } : null).filter(Boolean); emit(); };
   const drop = id => { if (L[id]) { L[id].off.forEach(f => f()); delete L[id]; } };
   const forget = async id => { if (uid() !== who) return; drop(id); ids = ids.filter(x => x !== id); publish(); if (who) try { await F.setDoc(D("showdownPlayers", who), { sids: F.arrayRemove(id) }, { merge: true }); } catch (e) { console.warn("showdown list", e); } };
-  function watch(id) {
-    if (L[id]) return; const w = L[id] = { off: [], info: null, members: null }, bad = e => { if (gone(e)) forget(id); else console.warn("showdown", e); };
+  function watch(id, again) {
+    /* Refused once can be a moment too early, so look again before taking it off the list */
+    if (L[id]) return; const w = L[id] = { off: [], info: null, members: null }, bad = e => { if (!gone(e)) return console.warn("showdown", e); if (L[id] !== w) return; if (again) return forget(id); drop(id); setTimeout(() => { if (ids.includes(id) && uid() === who) watch(id, true); }, 1500); };
     w.off.push(F.onSnapshot(D("showdowns", id), s => { if (!s.exists()) { if (!s.metadata || !s.metadata.fromCache) forget(id); return; } const d = s.data(); w.info = { name: d.name, by: d.by, owner: d.owner, code: d.code }; publish(); }, bad));
     w.off.push(F.onSnapshot(F.collection(db, "showdowns", id, "members"), s => { const M = s.docs.map(d => ({ id: d.id, name: d.data().name })); if (!M.some(m => m.id === who)) { if (!s.metadata || !s.metadata.fromCache) forget(id); return; } w.members = M; publish(); }, bad));
   }
@@ -32,7 +33,8 @@ export function liveShows(F, db, st, emit, uid) {
   async function tryCodes(fn) { for (let i = 0; ; i++) { const c = newCode(); if ((await F.getDoc(D("showdownCodes", c))).exists()) { if (i > 4) throw oops("busy"); continue; } await fn(c); return c; } }
   return {
     user(u) { if (offMe) { offMe(); offMe = null; } Object.keys(L).forEach(drop); ids = []; who = u ? u.uid : ""; st.shows = []; st.showsReady = !u; if (!u) return;
-      offMe = F.onSnapshot(D("showdownPlayers", who), s => { ids = s.exists() ? s.data().sids || [] : []; Object.keys(L).forEach(id => ids.includes(id) || drop(id)); ids.forEach(watch); st.showsReady = true; publish(); }, e => { console.warn("showdowns", e); st.showsReady = true; emit(); }); },
+      /* Our own changes show up here before the database has them, and a Showdown can only be opened once it does */
+      offMe = F.onSnapshot(D("showdownPlayers", who), { includeMetadataChanges: true }, s => { if (s.metadata && s.metadata.hasPendingWrites) return; ids = s.exists() ? s.data().sids || [] : []; Object.keys(L).forEach(id => ids.includes(id) || drop(id)); ids.forEach(id => watch(id)); st.showsReady = true; publish(); }, e => { console.warn("showdowns", e); st.showsReady = true; emit(); }); },
     async startShow(name) { room(); const u = me(), id = newId();
       await tryCodes(async code => { const b = F.writeBatch(db); b.set(D("showdowns", id), { name, by: u.uid, owner: u.name, code, at: F.serverTimestamp() }); b.set(D("showdownCodes", code), { sid: id, name, owner: u.name, by: u.uid }); mine(b, id, code); await b.commit(); }); return id; },
     async lookShow(code) { const s = await F.getDoc(D("showdownCodes", code)); if (!s.exists()) throw oops("not-found"); return { code, ...s.data() }; },

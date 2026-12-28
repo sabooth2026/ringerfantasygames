@@ -2,9 +2,9 @@ import { EVENTS, LOOK } from "./events.js?v=11";
 import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=8";
 import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=8";
 import { placeFinder, splitName } from "./places.js?v=8";
-import { cleanCode, cleanName, MAX_SHOWS } from "./showdowns.js?v=1";
+import { cleanCode, cleanName, MAX_SHOWS } from "./showdowns.js?v=2";
 import { drawTimer } from "./timer.js?v=1";
-import { liveStore, demoStore, isLocked } from "./store.js?v=10";
+import { liveStore, demoStore, isLocked } from "./store.js?v=11";
 import { fakeTeams, fakeResults } from "./demo.js";
 
 /* The league is the folder name, so a new league page is a copy of this folder */
@@ -421,7 +421,7 @@ document.addEventListener("focusout", () => setTimeout(() => { if (waiting) rend
 addEventListener("hashchange", () => { if (route() !== "archers") ui.slot = null; if (route() !== "showdowns") ui.sd = ui.showForm = null; ui.armed = ""; if (SHOWS) lookUp(); render(true); });
 setInterval(() => { if (st) head(); }, 30000); setInterval(() => { if (st) clock(); }, 1000);
 
-document.title = `${ev.title.join(" ")} · Ringer Fantasy Games`;
+document.title = `${ev.title.join(" ")} · Fantasy Archery`;
 $("#title").innerHTML = esc(ev.title.join(" ")); $("#legal").textContent = "Fan-run fantasy league. " + (ev.disclaimer || "");
 try { const r = await (await fetch(new URL("../" + ev.roster, import.meta.url))).json(); base = r.list; archersView.pulled = r.pulled; } catch (e) { console.warn("archer list", e); }
 if (ev.places) try { from = placeFinder(await (await fetch(new URL("../" + ev.places + "?v=1", import.meta.url))).json()); } catch (e) { console.warn("flags", e); }
