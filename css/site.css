@@ -6,6 +6,7 @@ body{margin:0;background:#fff;color:var(--ink);font:18px/1.5 var(--text);overflo
 h1,h2,h3{font-family:var(--script);font-weight:400;line-height:1.05;margin:0 0 14px;text-wrap:balance}
 h2{font-size:clamp(31px,4vw,42px)}h3{font-size:25px}h4{font-size:19px;font-weight:700;margin:20px 0 8px}
 p{margin:0 0 12px}a{color:#0f5f95}b{font-weight:700}small{font-size:15px}ul,ol{margin:0 0 14px}
+.timer{background:var(--gold);color:#000}.timer.soon{background:var(--red);color:#fff}.timer .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;padding-top:9px;padding-bottom:9px;font-size:16px}.pill:empty{display:none}.tick{white-space:nowrap;display:flex;gap:12px;font-weight:600}.tick b{font:400 27px/1 var(--script);font-variant-numeric:tabular-nums;display:inline-block;min-width:1.42em;text-align:right}.timer a{margin-left:auto;color:inherit;font-weight:700;padding:4px 0}
 .wrap{max-width:1224px;margin:0 auto;padding:0 clamp(18px,3vw,32px)}
 .stage{background:var(--stage);color:#fff;position:relative;overflow:hidden}.stage .mut{color:#d3d3d6}.stage a{color:#fff}
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px 28px;flex-wrap:wrap;padding-top:22px}.brand{display:flex;gap:12px;align-items:center;color:#fff;text-decoration:none;font:400 clamp(20px,2.4vw,25px)/1.1 var(--script)}.brand img{flex:none;height:46px;width:auto}
@@ -64,3 +65,5 @@ table{width:100%;border-collapse:collapse;margin:0 0 18px}td,th{padding:9px 6px;
 @media(max-width:900px){.event{padding-top:34px;padding-bottom:270px}.event h1{font-size:clamp(46px,14.4vw,84px)}.target{right:auto;left:-1vw;top:auto;bottom:calc(230px - 154vw);width:154vw}.split{grid-template-columns:minmax(0,1fr);gap:44px}}
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr);gap:30px}.num{width:44px}.board .mini{margin-left:0}main.wrap{padding-top:28px}.top{padding-top:16px}nav a{padding:0 14px}.spots{gap:7px}.spots li{padding:12px 10px;font-size:16px;min-height:78px}.event .btn{width:100%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:760px){.timer .wrap{gap:2px 12px;padding-top:8px;padding-bottom:7px;font-size:15px}.timer .tl{width:100%;line-height:1.2}.timer .tw{order:3}.timer a{order:4}.tick{width:100%}.tick b{font-size:29px;min-width:0}.tick>span{min-width:70px}.tick>span:first-child{min-width:78px}}
+@media(max-width:374px){.timer .wrap{font-size:14px}.tick{gap:6px}.tick b{font-size:23px}.tick>span{min-width:62px}.tick>span:first-child{min-width:68px}}

@@ -1,4 +1,5 @@
 import { EVENTS, ARCHIVE, lineup } from "./events.js?v=8";
+import { drawTimer } from "./timer.js?v=1";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const at = new URLSearchParams(location.search).get("on"), now = at ? Date.parse(at) || Date.now() : Date.now(); /* ?on=2027-02-01 previews the page on that date */
 const { main: m, next, local, past } = lineup(EVENTS, ARCHIVE, now);
@@ -17,3 +18,6 @@ ${next.map((e, i) => `<section class="next"><div><h2>${i ? "" : "Next up: "}${es
 ${list("Local games", local.map(e => `<li><div><b>${esc(e.name)}</b><small class="mut">${esc(e.dates)} · ${esc(e.where)}</small></div>${e.phase === "soon" ? `<small class="mut">Picks open later</small>` : `<a href="${e.id}/${e.phase === "open" ? "" : "#standings"}">${e.phase === "open" ? "Make your picks" : "Standings"}</a>`}</li>`))}
 ${list("Past leagues", past.map(e => `<li><div><b>${esc(e.name)}</b><small class="mut">${esc(e.dates)}</small></div><a href="${esc(e.url)}">Final standings</a></li>`))}`;
 document.getElementById("legal").textContent = "Fan-run fantasy leagues. " + [m, ...next].filter(Boolean).map(e => e.disclaimer).filter(Boolean).join(" ");
+
+/* ?on= previews run the clock from that date */
+if (phase === "open") { const start = Date.now(), tick = () => { const t = now + Date.now() - start; drawTimer(document.getElementById("timer"), Date.parse(m.lockAt), lock, { text: "Make your picks", href: `${m.id}/` }, t); if (t >= Date.parse(m.lockAt) && !at) { clearInterval(iv); location.reload(); } }, iv = setInterval(tick, 1000); tick(); }

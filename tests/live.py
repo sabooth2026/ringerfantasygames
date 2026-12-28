@@ -62,6 +62,10 @@ with sync_playwright() as p:
     assert pg.evaluate("window.__fb.d['games/lancaster-2027/teams/p2'].at.toMillis()")==at, "tiebreaker moved"
     pg.click("nav a[href='#standings']"); pg.wait_for_selector(".board .still"); s=pg.inner_text("#main"); assert "Projected standings" in s and "Second" in s and str(E["proj"]) in s and "Also in" in s, s
     assert not pg.evaluate("window.__fb.denied.length")
+    # the countdown shows while picks are open, and the page locks itself when it reaches zero
+    assert pg.is_visible("#timer") and "Picks lock in" in pg.inner_text("#timer") and "Your picks are in" in pg.inner_text("#timer"), pg.inner_text("#timer")
+    pg.evaluate("()=>{const g=window.__fb.d['games/lancaster-2027'],t=Date.now()+2500;g.lockAt={toMillis:()=>t};window.__fb.s.forEach(f=>f())}"); assert "soon" in pg.get_attribute("#timer","class")
+    pg.wait_for_timeout(4200); assert not pg.is_visible("#timer") and pg.inner_text("#lock")=="Lineups locked" and "Tap a team" in pg.inner_text("#main")
     # lock: everyone's picks appear, edits stop
     pg.evaluate("()=>{const g=window.__fb.d['games/lancaster-2027'];g.lock='locked';window.__fb.s.forEach(f=>f())}"); pg.keyboard.press("Tab"); pg.click("nav a[href='#standings']"); pg.wait_for_selector(".board li")
     assert pg.locator(".board > li").count() == 2; pg.click("nav a[href='#team']"); assert not pg.locator("[data-a=pick]").count() and not pg.locator("#tname").count()

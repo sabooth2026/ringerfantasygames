@@ -2,6 +2,7 @@ import { EVENTS, LOOK } from "./events.js?v=8";
 import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=8";
 import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=8";
 import { placeFinder, splitName } from "./places.js?v=8";
+import { drawTimer } from "./timer.js?v=1";
 import { liveStore, demoStore, isLocked } from "./store.js?v=9";
 import { fakeTeams, fakeResults } from "./demo.js";
 
@@ -257,10 +258,20 @@ function render(force) {
   if (sel != null && $("#aq")) { $("#aq").focus(); $("#aq").setSelectionRange(sel, sel); }
   if (r !== lastRoute) { lastRoute = r; if (y > 320) scrollTo(0, $("#nav").offsetTop - 8); }
 }
-let navAt = "";
+let navAt = "", wasLocked = null;
+/* What this visitor still has to do before the lock */
+function reminder() {
+  const n = me.picks.filter(id => BY[id] && !BY[id].out).length, more = ev.slots.length - n;
+  const text = more === ev.slots.length ? "Make your picks" : more ? `${more} pick${more > 1 ? "s" : ""} left to make` : !me.cap ? "Choose your captain" : !st.user ? "Sign in to enter your team" : !me.name.trim() ? "Name your team" : "Your picks are in";
+  return { text, href: "#team" };
+}
+function clock() {
+  const L = locked(), open = !L && st.game && st.game.lock === "open";
+  drawTimer($("#timer"), L || open ? 0 : lockMs(), `${when(lockMs(), "America/Chicago")} Central`, reminder());
+  if (wasLocked === false && L) { wasLocked = L; render(true); } wasLocked = L;   /* the moment picks lock, the page stops taking them */
+}
 function head() {
-  const L = locked(), ms = lockMs() - Date.now(), dd = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60;
-  $("#lock").textContent = L ? "Lineups locked" : st.game && st.game.lock === "open" ? "Lineups open" : `Locks in ${dd ? dd + "d " : ""}${h}h${dd ? "" : " " + m + "m"}`;
+  $("#lock").textContent = locked() ? "Lineups locked" : st.game && st.game.lock === "open" ? "Lineups open" : ""; clock();
   $("#nav").innerHTML = TABS.filter(t => t[0] !== "commish" || st.commish || route() === "commish").map(([k, t]) => `<a href="#${k}"${route() === k ? ' aria-current="page"' : ""}>${t}</a>`).join("");
   const N = $("#nav"), on = N.querySelector("[aria-current]"); if (on && navAt !== route()) { navAt = route(); N.scrollLeft = on.offsetLeft - N.offsetLeft - 40; } /* keep the open tab in view on phones */
   $("#acct").innerHTML = DEMO ? `Practice mode · <a href="./">Leave</a>` : st.user ? `${esc(st.user.name)} · <button class="link" data-a="signout">Sign out</button>` : `<a href="#team">Sign in</a>`;
@@ -335,7 +346,7 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => { const s = e.target.closest && e.target.closest("[data-link]"); if (s && ui.preview && ui.preview.links) ui.preview.links[s.dataset.d + "|" + s.dataset.n] = s.value; });
 document.addEventListener("focusout", () => setTimeout(() => { if (waiting) render(); }, 150));
 addEventListener("hashchange", () => { if (route() !== "archers") ui.slot = null; ui.armed = ""; render(true); });
-setInterval(() => { if (st) head(); }, 30000);
+setInterval(() => { if (st) head(); }, 30000); setInterval(() => { if (st) clock(); }, 1000);
 
 document.title = `${ev.title.join(" ")} · Ringer Fantasy Games`;
 $("#title").innerHTML = esc(ev.title.join(" ")); $("#legal").textContent = "Fan-run fantasy league. " + (ev.disclaimer || "");
