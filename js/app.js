@@ -295,3 +295,6 @@ $("#title").innerHTML = esc(ev.title.join(" ")); $("#legal").textContent = "Fan-
 try { const r = await (await fetch(new URL("../" + ev.roster, import.meta.url))).json(); base = r.list; archersView.pulled = r.pulled; } catch (e) { console.warn("archer list", e); }
 try { store = await (DEMO ? demoStore : liveStore)(LID, ev, s => { if (store) changed(s); }); changed(store.st); }
 catch (e) { console.warn(e); $("#main").innerHTML = `<p class="note">Can't reach the league right now. Check your connection and reload.</p>`; }
+/* This address used to forward to texasringer.live, and browsers that visited then still remember it.
+   Asking for the front page fresh replaces that memory. The logo links to index.html for the same reason. */
+if (!DEMO) fetch(new URL("../", import.meta.url), { cache: "reload", redirect: "manual" }).catch(() => {});
