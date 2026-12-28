@@ -26,6 +26,9 @@ The front page features the current big tournament and switches to the next one 
 The database rules cover every league, so they don't need changing again. Vegas also needs its own scoring in `js/engine.js` first.
 A game with no bracket works too: skip the bracket and only qualifying rank counts.
 
+## Projections
+Based on 2026 qualifying scores (`data/scores-2026.json`, from https://info.ianseo.net/26LAC/). `js/project.js` holds the model. Saving a new archer list on the Commissioner tab recalculates them. To redo the starting list: `node tools/add-projections.mjs`. To read another year's results: `node tools/parse-2026.mjs <saved page text>`.
+
 ## Files
 - `js/events.js`: league settings (divisions, cuts, roster spots, points, lock time). Add the next event here.
 - `js/home.js`: front page. `js/engine.js`: scoring. `js/import.js`: reads pasted lists and scores. `js/store.js`: database. `js/app.js`: pages.
