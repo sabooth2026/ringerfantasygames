@@ -4,6 +4,7 @@ import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseI
 import { placeFinder, splitName } from "./places.js?v=9";
 import { cleanCode, cleanName, MAX_SHOWS } from "./showdowns.js?v=3";
 import { drawTimer } from "./timer.js?v=1";
+import { onTarget } from "./target.js?v=1";
 import { liveStore, demoStore, isLocked } from "./store.js?v=13";
 import { fakeTeams, fakeResults } from "./demo.js?v=2";
 
@@ -12,7 +13,7 @@ const LID = location.pathname.split("/").filter(x => x && x !== "index.html").po
 const DEMO = new URLSearchParams(location.search).has("demo"), DRAFT = `rfg-draft:${DEMO ? "demo:" : ""}${LID}`;
 const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const n1 = x => Number.isInteger(x) ? String(x) : x.toFixed(1), ord = n => n + (["th", "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10] || "th");
-const TABS = [["team", "My Team"], ["showdowns", "Showdowns"], ["archers", "Archers"], ["standings", "Standings"], ["results", "Results"], ["rules", "Rules"], ["commish", "Commissioner"]];
+const TABS = [["team", "My Team"], ["showdowns", "Showdowns"], ["archers", "Archers"], ["standings", "Everyone"], ["results", "Results"], ["rules", "Rules"], ["commish", "Commissioner"]];
 const BLANK = () => ({ name: "", picks: ev.slots.map(() => null), cap: null });
 
 let store, st, base = [], list = [], BY = {}, EXTRA = {}, P = {}, owned = {}, me = BLANK(), dirty = false, saving = false, note = "", seen = "", saveT;
@@ -160,12 +161,24 @@ function archersView() {
   ${slot && slot.divs && slot.divs.length === 1 ? "" : slot && slot.divs ? `<div class="chips"><button data-a="adiv" data-d="" aria-pressed="${!ui.adiv}">Both</button>${slot.divs.map(c => `<button data-a="adiv" data-d="${c}" aria-pressed="${ui.adiv === c}">${esc(DIV[c].name)}</button>`).join("")}</div>` : chips("adiv", ui.adiv, true, PICK)}
   <div id="arows">${archerRows()}</div>`;
 }
+/* You vs. Everyone: your place, and the top ten on the target with you */
+function versus(S, val) {
+  const me = st.user && S.find(r => r.id === st.user.uid), ask = "How good were your picks against everyone else?";
+  if (!S.length) return `<h2>You vs. Everyone</h2><p class="mut">${ask}</p>`;
+  const spots = onTarget(S.map(r => ({ id: r.id, place: r.place, v: val(r) })), me ? me.id : ""), name = Object.fromEntries(S.map(r => [r.id, r.name]));
+  const up = me && S.filter(r => val(r) > val(me)).at(-1), under = me ? S.filter(r => r.place > me.place).length : 0, d = up && val(up) - val(me), next = me && S.find(r => r.place > me.place), tie = me && S.some(r => r.id !== me.id && val(r) === val(me));
+  const line = !me ? "" : up ? `${n1(d)} point${d === 1 ? "" : "s"} to catch ${esc(up.name)} in ${ord(up.place)}.` : tie ? "You're tied for the lead." : next ? `You're ${n1(val(me) - val(next))} ahead of ${esc(next.name)} in ${ord(next.place)}.` : "You're the first one on the target.";
+  const card = me ? `<section class="vs"><div><span class="n">${ord(me.place)}</span><b>of ${S.length} team${S.length === 1 ? "" : "s"}</b></div><div><span class="n">${under}</span><b>team${under === 1 ? "" : "s"} behind you</b></div></section><p class="gap"><b>${line}</b></p>`
+    : locked() ? "" : st.user ? `<p class="note">Finish your team, with a captain and a name, to see where you land. <a href="#team">Go to My Team</a></p>` : `<p class="note">Want to see where you'd land? <button class="btn sm" data-a="signin">Sign in to enter</button></p>`;
+  return `<h2>You vs. Everyone</h2><p class="mut ask">${ask}</p><div class="aim"><div><div class="bull"><svg viewBox="0 0 400 400" role="img" aria-label="${S.length > 10 ? "The top ten teams" : "Every team"} on a target, best team closest to the middle"><image href="../img/target.svg?v=1" width="400" height="400"/>${spots.slice().sort((a, b) => a.me - b.me || b.place - a.place).map(p => { const L = p.x > 330 ? -(p.size + 52) : p.size + 6; return `<g${p.me ? ' class="me"' : ""}><title>${ord(p.place)}: ${esc(name[p.id])}</title><circle cx="${p.x}" cy="${p.y}" r="${p.size}"/><text x="${p.x}" y="${p.y + 6}">${p.place}</text>${p.me ? `<rect x="${p.x + L}" y="${p.y - 14}" width="46" height="28" rx="5"/><text class="y" x="${p.x + L + 23}" y="${p.y + 6}">You</text>` : ""}</g>`; }).join("")}</svg></div><p class="mut cap2">The closer to the middle, the better the picks.${S.length > spots.length ? ` Showing the top 10${me && me.place > 10 ? " and you" : ""}.` : ""}</p></div><div>${card}`;
+}
 function standingsView() {
   if (!locked()) { const E = [...st.entries].sort((a, b) => a.at - b.at), R = projRank(E), rest = E.filter(e => !R.some(r => r.id === e.id)), mine = e => st.user && e.id === st.user.uid ? " me" : "";
-    return `<h2>Projected standings</h2><p class="mut">${E.length} team${E.length === 1 ? "" : "s"} so far. A team shows up here once it has all ${ev.slots.length} picks and a captain. Only projected totals are shown. Picks stay hidden until lineups lock ${lockWords()}.</p>
+    return `${versus(R, e => e.proj)}${R.length ? `</div></div>` : ""}<h3>Projected standings</h3><p class="mut">${E.length} team${E.length === 1 ? "" : "s"} so far. A team shows up here once it has all ${ev.slots.length} picks and a captain. Only projected totals are shown. Picks stay hidden until lineups lock ${lockWords()}.</p>
     ${R.length ? `<ol class="board">${R.map(e => `<li class="still${mine(e)}">${projRow(e)}</li>`).join("")}</ol>` : E.length ? `<p class="empty">No projected totals yet.</p>` : `<p class="empty">No teams yet. Be the first to enter.</p>`}
     ${rest.length ? `<h3>Also in</h3><ul class="list">${rest.map(e => `<li><div><b>${esc(e.name)}</b><small>${esc(e.owner)}</small></div><small class="${e.full ? "ok" : "mut"}">${e.full ? "Lineup complete" : "Still picking"}</small></li>`).join("")}</ul>` : ""}`; }
-  return `<h2>${early() ? "Projected standings" : "Standings"}</h2><p class="mut">${early() ? "Real points replace these projections when the first scores come in." : "Ties go to the team that was saved first."} Tap a team to see its archers.</p>${st.teams.length ? board(st.teams) : `<p class="empty">No teams were entered.</p>`}`;
+  const e0 = early(), S = ranked(st.teams);
+  return `${versus(S, e0 ? r => r.proj : r => r.pts)}${S.length ? `</div></div>` : ""}<h3>${e0 ? "Projected standings" : "Standings"}</h3><p class="mut">${early() ? "Real points replace these projections when the first scores come in." : "Ties go to the team that was saved first."} Tap a team to see its archers.</p>${st.teams.length ? board(st.teams) : `<p class="empty">No teams were entered.</p>`}`;
 }
 /* Between the lock and the first scores, teams are listed by projection */
 const early = () => !Object.keys(P).length, ranked = T => early() ? projRank(T.map(t => ({ ...t, full: true, proj: sumOf(t) }))) : standings(T, P, ev.captain);
@@ -192,7 +205,7 @@ function resultsView() {
 function rulesView() {
   const best = SC.qualDepth + SC.cutBonus + 3 * SC.elimWin + SC.finish[0];
   return `<div class="prose"><h2>How it works</h2>${ev.free ? `<p>This league is free to join.</p>` : ""}${ev.prize ? `<h3>Prizes</h3><p>${esc(ev.prize)}</p>` : ""}<h3>Pick ${ev.slots.length} archers</h3><ul>${ev.slots.map(s => `<li><b>${esc(s.label)}</b>${s.divs ? s.divs.length > 1 ? ": men's or women's division" : "" : ": any adult division"}</li>`).join("")}</ul>
-  <p>Anyone can pick the same archer. Choose one captain, whose points count ${ev.captain}×. Lineups lock ${lockWords()}, just as the first line starts shooting. Until then nobody else can see your picks, including the commissioner on this site. Once your team is complete, everyone can see its projected total and projected place on the Standings tab.</p>
+  <p>Anyone can pick the same archer. Choose one captain, whose points count ${ev.captain}×. Lineups lock ${lockWords()}, just as the first line starts shooting. Until then nobody else can see your picks, including the commissioner on this site. Once your team is complete, everyone can see its projected total and projected place on the Everyone tab.</p>
   <h3>Scoring</h3><table><tbody><tr><td>Qualifying rank in the division</td><td class="r">1st = ${SC.qualDepth}, 2nd = ${SC.qualDepth - 1} … ${SC.qualDepth}nd = 1</td></tr><tr><td>Makes the elimination cut</td><td class="r">+${SC.cutBonus}</td></tr><tr><td>Each elimination match won, byes included</td><td class="r">+${SC.elimWin}</td></tr><tr><td>Shoot-up finish: 1st / 2nd / 3rd</td><td class="r">+${SC.finish.join(" / +")}</td></tr></tbody></table>
   <p>The most one archer can score is ${best}, or ${n1(best * ev.captain)} as captain. Divisions with a 16-archer bracket have one fewer elimination round, so their best is ${best - SC.elimWin}.</p>
   <h3>Projections</h3><p>A projection is a rough guess at an archer's league points. We play out the tournament thousands of times, allowing for good and bad days, and average the points. Each archer's guess is based on the first of these we can find:</p>
