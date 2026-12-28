@@ -3,11 +3,11 @@
      games/<id>/entries/<uid>    public: team name, owner, when saved, complete or not, and a complete team's projected total
      games/<id>/teams/<uid>      picks and captain: private to the player until lineups lock
      games/<id>/data/<doc>       "roster" and one "r_<division>" results document per division
-     games/<id>/posts, contacts  league talk; player emails (commissioners only)
+     games/<id>/contacts         player emails (commissioners only)
    Practice mode (?demo=1) keeps the same shape in this browser only. */
-import { liveShows, demoShows } from "./showdowns.js?v=2";
+import { liveShows, demoShows } from "./showdowns.js?v=3";
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
-const blank = () => ({ ready: false, user: null, commish: false, game: null, roster: null, results: {}, entries: [], teams: [], mine: null, posts: [], shows: [], showsReady: false, err: "" });
+const blank = () => ({ ready: false, user: null, commish: false, game: null, roster: null, results: {}, entries: [], teams: [], mine: null, talk: null, shows: [], showsReady: false, err: "" });
 
 export function isLocked(ev, game) {
   const l = game && game.lock || "auto";
@@ -27,7 +27,6 @@ export async function liveStore(lid, ev, onChange) {
   F.onSnapshot(col("data"), s => { s.docs.forEach(d => { if (d.id === "roster") { try { st.roster = JSON.parse(d.data().json); } catch {} } });
     st.results = Object.fromEntries(s.docs.filter(d => d.id.startsWith("r_")).map(d => [d.id.slice(2), d.data()])); emit(); }, fail("data"));
   F.onSnapshot(col("entries"), s => { st.entries = s.docs.map(d => ({ id: d.id, ...d.data(), at: ms(d.data().at) || Date.now() })); emit(); }, fail("entries"));
-  F.onSnapshot(F.query(col("posts"), F.orderBy("at", "desc"), F.limit(60)), s => { st.posts = s.docs.map(d => ({ id: d.id, ...d.data(), at: ms(d.data().at) || Date.now() })); emit(); }, fail("posts"));
 
   const shows = liveShows(F, db, st, () => emit(), () => auth.currentUser ? auth.currentUser.uid : "");
   const api = {
@@ -57,8 +56,6 @@ export async function liveStore(lid, ev, onChange) {
     mutateDiv: (div, fn) => F.runTransaction(db, async tx => { const r = doc("data", "r_" + div), s = await tx.get(r); tx.set(r, fn(s.exists() ? s.data() : {})); }),
     saveRoster: r => F.setDoc(doc("data", "roster"), { json: JSON.stringify(r), at: F.serverTimestamp() }),
     setGame: g => F.setDoc(doc(), { ...(g.lockAt ? { lockAt: F.Timestamp.fromMillis(g.lockAt) } : {}), lock: g.lock || "auto", picks: g.picks }, { merge: true }),
-    post: text => F.addDoc(col("posts"), { uid: st.user.uid, name: st.user.name, text, at: F.serverTimestamp() }),
-    delPost: id => F.deleteDoc(doc("posts", id)),
     async removeTeam(id) { const b = F.writeBatch(db); ["teams", "entries", "contacts"].forEach(c => b.delete(doc(c, id))); await b.commit(); },
     async contacts() { const s = await F.getDocs(col("contacts")); return s.docs.map(d => ({ id: d.id, ...d.data() })); },
   };
@@ -83,7 +80,7 @@ export async function demoStore(lid, ev, onChange) {
   const K = "rfg-demo:" + lid, st = blank(); let saved = {};
   try { saved = JSON.parse(localStorage.getItem(K) || "{}"); } catch {}
   Object.assign(st, { ready: true, mineReady: true, commish: true, user: { uid: "me", name: "You", email: "" }, game: { lock: "open", lockAt: +new Date(ev.lockAt) } }, saved);
-  const push = () => { try { localStorage.setItem(K, JSON.stringify({ game: st.game, roster: st.roster, results: st.results, entries: st.entries, teams: st.teams, mine: st.mine, posts: st.posts, shows: st.shows })); } catch {} onChange(st); };
+  const push = () => { try { localStorage.setItem(K, JSON.stringify({ game: st.game, roster: st.roster, results: st.results, entries: st.entries, teams: st.teams, mine: st.mine, shows: st.shows })); } catch {} onChange(st); };
   const upsert = (L, x) => [...L.filter(y => y.id !== x.id), x];
   setTimeout(() => onChange(st));
   return {
@@ -93,8 +90,6 @@ export async function demoStore(lid, ev, onChange) {
     async saveProj(t, proj) { st.entries = st.entries.map(e => e.id === "me" ? { ...e, proj } : e); push(); },
     async mutateDiv(d, fn) { st.results = { ...st.results, [d]: fn(st.results[d] || {}) }; push(); },
     async saveRoster(r) { st.roster = r; push(); }, async setGame(g) { st.game = { ...st.game, ...g }; push(); },
-    async post(text) { st.posts = [{ id: "p" + Date.now(), uid: "me", name: "You", text, at: Date.now() }, ...st.posts]; push(); },
-    async delPost(id) { st.posts = st.posts.filter(p => p.id !== id); push(); },
     async removeTeam(id) { st.teams = st.teams.filter(t => t.id !== id); st.entries = st.entries.filter(t => t.id !== id); push(); },
     load(x) { Object.assign(st, x); push(); }, wipe() { try { localStorage.removeItem(K); } catch {} location.reload(); },
   };

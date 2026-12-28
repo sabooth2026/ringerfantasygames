@@ -1,6 +1,7 @@
 /* Fantasy Showdowns: you against your friends. One team counts in all of them, so a Showdown is only a list of people.
      showdowns/<id>               name, who started it, and the code to join: members only
      showdowns/<id>/members/<uid> who's in: members only
+     showdowns/<id>/talk/<post>   Showdown Talk: members only
      showdownCodes/<code>         what the code opens: anyone who has the code, never listed
      showdownPlayers/<uid>        which Showdowns this person is in: private to them
    They sit outside games/, so they carry over from one tournament to the next. */
@@ -15,7 +16,7 @@ const gone = e => e && (e.code === "permission-denied" || e.code === "not-found"
 
 /* uid() = the account signed in right now. Signing out can make a listener fail just before we hear about it, and that must not take anyone off a list */
 export function liveShows(F, db, st, emit, uid) {
-  const D = (...p) => F.doc(db, ...p), L = {}; let offMe = null, who = "", ids = [];
+  const D = (...p) => F.doc(db, ...p), L = {}; let offMe = null, who = "", ids = [], offTalk = null;
   const publish = () => { st.shows = ids.map(id => L[id] && L[id].info && L[id].members ? { id, ...L[id].info, members: L[id].members } : null).filter(Boolean); emit(); };
   const drop = id => { if (L[id]) { L[id].off.forEach(f => f()); delete L[id]; } };
   const forget = async id => { if (uid() !== who) return; drop(id); ids = ids.filter(x => x !== id); publish(); if (who) try { await F.setDoc(D("showdownPlayers", who), { sids: F.arrayRemove(id) }, { merge: true }); } catch (e) { console.warn("showdown list", e); } };
@@ -25,6 +26,9 @@ export function liveShows(F, db, st, emit, uid) {
     w.off.push(F.onSnapshot(D("showdowns", id), s => { if (!s.exists()) { if (!s.metadata || !s.metadata.fromCache) forget(id); return; } const d = s.data(); w.info = { name: d.name, by: d.by, owner: d.owner, code: d.code }; publish(); }, bad));
     w.off.push(F.onSnapshot(F.collection(db, "showdowns", id, "members"), s => { const M = s.docs.map(d => ({ id: d.id, name: d.data().name })); if (!M.some(m => m.id === who)) { if (!s.metadata || !s.metadata.fromCache) forget(id); return; } w.members = M; publish(); }, bad));
   }
+  /* Only the Showdown on screen is listened to */
+  const openTalk = id => { id = id || ""; if ((st.talk ? st.talk.id : "") === id) return; if (offTalk) offTalk(); offTalk = null; st.talk = id ? { id, ready: false, posts: [] } : null; if (!id) return; const t = st.talk;
+    offTalk = F.onSnapshot(F.query(F.collection(db, "showdowns", id, "talk"), F.orderBy("at", "desc"), F.limit(100)), s => { if (st.talk !== t) return; t.ready = true; t.posts = s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, at: x.at && x.at.toMillis ? x.at.toMillis() : Date.now() }; }); emit(); }, e => console.warn("talk", e)); };
   const me = () => { if (!st.user) throw oops("signed-out"); return st.user; };
   const mine = (b, id, code) => { const u = me(); b.set(D("showdowns", id, "members", u.uid), { name: u.name, code, at: F.serverTimestamp() }); b.set(D("showdownPlayers", u.uid), { sids: F.arrayUnion(id) }, { merge: true }); };
   const find = id => { const s = (st.shows || []).find(x => x.id === id); if (!s) throw oops("not-found"); return s; };
@@ -32,7 +36,10 @@ export function liveShows(F, db, st, emit, uid) {
   /* A code that's already taken is refused by the database, so try another */
   async function tryCodes(fn) { for (let i = 0; ; i++) { const c = newCode(); if ((await F.getDoc(D("showdownCodes", c))).exists()) { if (i > 4) throw oops("busy"); continue; } await fn(c); return c; } }
   return {
-    user(u) { if (offMe) { offMe(); offMe = null; } Object.keys(L).forEach(drop); ids = []; who = u ? u.uid : ""; st.shows = []; st.showsReady = !u; if (!u) return;
+    openTalk,
+    postTalk: (id, text) => { const u = me(); return F.addDoc(F.collection(db, "showdowns", id, "talk"), { uid: u.uid, name: u.name, text, at: F.serverTimestamp() }); },
+    delTalk: (id, post) => F.deleteDoc(D("showdowns", id, "talk", post)),
+    user(u) { openTalk(""); if (offMe) { offMe(); offMe = null; } Object.keys(L).forEach(drop); ids = []; who = u ? u.uid : ""; st.shows = []; st.showsReady = !u; if (!u) return;
       /* Our own changes show up here before the database has them, and a Showdown can only be opened once it does */
       offMe = F.onSnapshot(D("showdownPlayers", who), { includeMetadataChanges: true }, s => { if (s.metadata && s.metadata.hasPendingWrites) return; ids = s.exists() ? s.data().sids || [] : []; Object.keys(L).forEach(id => ids.includes(id) || drop(id)); ids.forEach(id => watch(id)); st.showsReady = true; publish(); }, e => { console.warn("showdowns", e); st.showsReady = true; emit(); }); },
     async startShow(name) { room(); const u = me(), id = newId();
@@ -42,7 +49,10 @@ export function liveShows(F, db, st, emit, uid) {
     async leaveShow(id) { const u = me(); await F.deleteDoc(D("showdowns", id, "members", u.uid)); await forget(id); },
     async kickShow(id, uid) { await F.deleteDoc(D("showdowns", id, "members", uid)); },
     async recodeShow(id) { const s = find(id); await tryCodes(async code => { const b = F.writeBatch(db); b.update(D("showdowns", id), { code }); b.set(D("showdownCodes", code), { sid: id, name: s.name, owner: s.owner, by: s.by }); b.delete(D("showdownCodes", s.code)); await b.commit(); }); },
-    async endShow(id) { const s = find(id), b = F.writeBatch(db); s.members.forEach(m => b.delete(D("showdowns", id, "members", m.id))); b.delete(D("showdownCodes", s.code)); b.delete(D("showdowns", id)); await b.commit(); await forget(id); },
+    async endShow(id) { const s = find(id);
+      /* The messages go first, while we can still read them */
+      openTalk(""); try { const P = (await F.getDocs(F.collection(db, "showdowns", id, "talk"))).docs; for (let i = 0; i < P.length; i += 400) { const x = F.writeBatch(db); P.slice(i, i + 400).forEach(d => x.delete(D("showdowns", id, "talk", d.id))); await x.commit(); } } catch (e) { if (!gone(e)) throw e; }
+      const b = F.writeBatch(db); s.members.forEach(m => b.delete(D("showdowns", id, "members", m.id))); b.delete(D("showdownCodes", s.code)); b.delete(D("showdowns", id)); await b.commit(); await forget(id); },
   };
 }
 
@@ -50,7 +60,10 @@ export function liveShows(F, db, st, emit, uid) {
 export function demoShows(st, push) {
   const bots = (n, skip) => st.entries.filter(e => e.id !== "me").slice(skip, skip + n).map(e => ({ id: e.id, name: e.owner })), you = () => ({ id: "me", name: "You" });
   const upd = (id, f) => { st.shows = st.shows.map(s => s.id === id ? f(s) : s); push(); }; st.shows ||= []; st.showsReady = true;
-  return { user() {},
+  const talk = id => { const s = st.shows.find(x => x.id === id); st.talk = s ? { id, ready: true, posts: s.talk || [] } : null; };
+  return { user() {}, openTalk: talk,
+    async postTalk(id, text) { upd(id, s => ({ ...s, talk: [{ id: newId(), uid: "me", name: "You", text, at: Date.now() }, ...(s.talk || [])] })); talk(id); push(); },
+    async delTalk(id, post) { upd(id, s => ({ ...s, talk: (s.talk || []).filter(p => p.id !== post) })); talk(id); push(); },
     async startShow(name) { const id = newId(); st.shows = [...st.shows, { id, name, by: "me", owner: "You", code: newCode(), members: [you(), ...bots(5, st.shows.length * 5)] }]; push(); return id; },
     async lookShow(code) { return { code, sid: "p" + code, name: "Practice Friends", owner: "Practice player 1", by: "bot0" }; },
     async joinShow(i) { if (!st.shows.some(s => s.id === i.sid)) st.shows = [...st.shows, { id: i.sid, name: i.name, by: i.by, owner: i.owner, code: i.code, members: [you(), ...bots(7, 0)] }]; push(); return i.sid; },

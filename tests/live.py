@@ -100,6 +100,11 @@ with sync_playwright() as p:
     # someone with no team yet, joining by typing the code
     who("dan"); pg.click("[data-v=code]"); pg.fill("#showcode input", code.lower()); pg.click("#showcode button"); pg.click("[data-a=showjoin]"); pg.wait_for_selector("text=No team yet")
     assert "You have no team" not in pg.inner_text("#main"); assert not pg.locator(".you").count()
+    # Showdown Talk: only inside the Showdown, own posts can be deleted, whoever started it can delete any
+    assert not pg.locator("nav a[href='#talk']").count(); talk = "Object.keys(window.__fb.d).filter(k=>/^showdowns\\/.*\\/talk\\//.test(k)).length"
+    pg.wait_for_selector(".talk"); assert "Nobody has posted yet" in pg.inner_text(".talk"); pg.fill("#post textarea", "Dan <b>says</b> hi"); pg.click("#post button"); pg.wait_for_selector(".talk li"); assert "Dan <b>says</b> hi" in pg.inner_text(".talk li") and pg.input_value("#post textarea") == ""
+    who("bob"); assert not pg.locator(".talk").count(); pg.click("[data-a=show]"); pg.wait_for_selector(".talk li"); assert not pg.locator("[data-a=delpost]").count(); pg.fill("#post textarea", "Bob here"); pg.click("#post button"); pg.wait_for_function("document.querySelectorAll('.talk li').length===2"); assert pg.locator("[data-a=delpost]").count() == 1
+    who("ann"); pg.click("[data-a=show]"); pg.wait_for_selector(".talk li"); assert pg.locator("[data-a=delpost]").count() == 2; pg.locator(".talk li", has_text="Bob here").locator("[data-a=delpost]").click(); pg.wait_for_function("document.querySelectorAll('.talk li').length===1"); assert pg.evaluate(talk) == 1
     # the person who started it removes Dan and changes the code
     who("ann"); pg.click("[data-a=show]"); pg.click(".manage summary"); k = pg.locator("[data-a=showkick][data-u=dan]"); k.click(); pg.wait_for_timeout(60); pg.locator("[data-a=showkick][data-u=dan]").click(); pg.wait_for_timeout(150)
     assert not pg.evaluate("Object.keys(window.__fb.d).some(k=>k.endsWith('/members/dan'))")

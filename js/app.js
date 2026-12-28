@@ -2,9 +2,9 @@ import { EVENTS, LOOK } from "./events.js?v=12";
 import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=8";
 import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=8";
 import { placeFinder, splitName } from "./places.js?v=8";
-import { cleanCode, cleanName, MAX_SHOWS } from "./showdowns.js?v=2";
+import { cleanCode, cleanName, MAX_SHOWS } from "./showdowns.js?v=3";
 import { drawTimer } from "./timer.js?v=1";
-import { liveStore, demoStore, isLocked } from "./store.js?v=11";
+import { liveStore, demoStore, isLocked } from "./store.js?v=12";
 import { fakeTeams, fakeResults } from "./demo.js";
 
 /* The league is the folder name, so a new league page is a copy of this folder */
@@ -12,7 +12,7 @@ const LID = location.pathname.split("/").filter(x => x && x !== "index.html").po
 const DEMO = new URLSearchParams(location.search).has("demo"), DRAFT = `rfg-draft:${DEMO ? "demo:" : ""}${LID}`;
 const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const n1 = x => Number.isInteger(x) ? String(x) : x.toFixed(1), ord = n => n + (["th", "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10] || "th");
-const TABS = [["team", "My Team"], ["showdowns", "Showdowns"], ["archers", "Archers"], ["standings", "Standings"], ["results", "Results"], ["talk", "Talk"], ["rules", "Rules"], ["commish", "Commissioner"]];
+const TABS = [["team", "My Team"], ["showdowns", "Showdowns"], ["archers", "Archers"], ["standings", "Standings"], ["results", "Results"], ["rules", "Rules"], ["commish", "Commissioner"]];
 const BLANK = () => ({ name: "", picks: ev.slots.map(() => null), cap: null });
 
 let store, st, base = [], list = [], BY = {}, EXTRA = {}, P = {}, owned = {}, me = BLANK(), dirty = false, saving = false, note = "", seen = "", saveT;
@@ -27,7 +27,7 @@ const lockWords = () => `${when(lockMs(), "America/Chicago")} Central (${new Dat
 const tag = d => `<span class="tag" style="background:${look(d)[0]}">${esc(DIV[d].short)}</span>`;
 const nm = id => id ? esc(BY[id] ? BY[id].n : EXTRA[id] || "Unknown archer") : `<span class="mut">To come</span>`;
 const SHOWS = !!(ev.showdowns || DEMO);
-const route = () => { const r = location.hash.slice(1); if (SHOWS && r.startsWith("join/")) return "showdowns"; if (r === "showdowns" && !SHOWS) return "team"; return TABS.some(t => t[0] === r) ? r : "team"; };
+const route = () => { const r = location.hash.slice(1); if (SHOWS && r.startsWith("join/")) return "showdowns"; if (SHOWS && r === "talk") return "showdowns"; if (r === "showdowns" && !SHOWS) return "team"; return TABS.some(t => t[0] === r) ? r : "team"; };
 const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 3200); };
 const oops = e => { console.warn(e); toast(e && e.code === "permission-denied" ? (locked() ? "Lineups are locked, so that can't be saved." : "The database refused that. Check that the new rules are published.") : "That didn't save. Check your connection and try again."); };
 
@@ -177,10 +177,6 @@ function resultsView() {
   ${D.br ? `<details${D.su ? "" : " open"}><summary>Elimination matches</summary>${bracketView(D)}</details>` : ""}
   ${D.rank.length ? `<h4 class="sec">Qualifying</h4><p class="mut">${D.br ? "" : "Provisional until the bracket is set. "}Top ${D.cut} advance.</p><table><thead><tr><th>Rank</th><th>Archer</th><th class="r">Score</th><th class="r">11s</th></tr></thead><tbody>${D.rank.slice(0, D.cut + 10).map(r => `<tr${r.rank > D.cut ? ' class="under"' : ""}><td>${r.rank}</td><td>${nm(r.id)}${me.picks.includes(r.id) ? ' <span class="ok">★</span>' : ""}</td><td class="r">${r.s}</td><td class="r">${r.x || ""}</td></tr>`).join("")}</tbody></table>` : `<p class="empty">No scores yet for this division. Qualifying starts ${esc(ev.firstDay)}.</p>`}`;
 }
-function talkView() {
-  return `<h2>League talk</h2>${st.user ? `<form id="post"><textarea name="t" maxlength="280" rows="3" required aria-label="Your message" placeholder="Say something to the league"></textarea><button class="btn sm">Post</button></form>` : `<p class="note">Sign in on <a href="#team">My Team</a> to post.</p>`}
-  ${st.posts.length ? `<ul class="list">${st.posts.map(p => `<li><div><small><b>${esc(p.name)}</b> · ${esc(when(p.at))}</small><p>${esc(p.text)}</p></div>${st.commish || (st.user && st.user.uid === p.uid) ? `<button class="link" data-a="delpost" data-id="${esc(p.id)}">Delete</button>` : ""}</li>`).join("")}</ul>` : `<p class="empty">Nobody has posted yet.</p>`}`;
-}
 function rulesView() {
   const best = SC.qualDepth + SC.cutBonus + 3 * SC.elimWin + SC.finish[0];
   return `<div class="prose"><h2>How it works</h2>${ev.free ? `<p>This league is free to join.</p>` : ""}${ev.prize ? `<h3>Prizes</h3><p>${esc(ev.prize)}</p>` : ""}<h3>Pick ${ev.slots.length} archers</h3><ul>${ev.slots.map(s => `<li><b>${esc(s.label)}</b>${s.divs ? s.divs.length > 1 ? ": men's or women's division" : "" : ": any adult division"}</li>`).join("")}</ul>
@@ -278,6 +274,12 @@ function joinView(code) {
   if (!v || !v.sid) return `<p class="empty">Looking up the Showdown…</p>`;
   return `<h2>You're invited to the ${esc(v.name)} Showdown</h2><p><b>Started by ${esc(v.owner)}.</b></p><p class="mut">Pick ${ev.slots.length} archers once. Your team plays in this Showdown and in the standings with everyone.</p>${st.user ? `<button class="btn wide" data-a="showjoin"${ui.busy ? " disabled" : ""}>Join this Showdown</button>` : `<p>Sign in below to join.</p>${signIn()}`}`;
 }
+/* Friends-only messages. Nothing shows until the messages have loaded */
+function showTalk(s) {
+  const T = st.talk; if (!T || T.id !== s.id || !T.ready) return ""; const u = st.user.uid;
+  return `<section class="talk"><h3>Showdown Talk</h3><p class="mut">Only people in this Showdown can see it.</p><form id="post"><textarea name="t" maxlength="280" rows="2" required aria-label="Your message" placeholder="Say something to the ${esc(s.name)} Showdown"></textarea><button class="btn sm">Post</button></form>
+  ${T.posts.length ? `<ul class="list">${T.posts.map(p => `<li><div><small><b>${esc(p.name)}</b> · ${esc(when(p.at))}</small><p>${esc(p.text)}</p></div>${u === p.uid || u === s.by ? `<button class="link" data-a="delpost" data-id="${esc(p.id)}">Delete</button>` : ""}</li>`).join("")}</ul>` : `<p class="empty">Nobody has posted yet. Go first.</p>`}</section>`;
+}
 function oneShow(s) {
   const t = showTable(s), m = t.me, owner = st.user && st.user.uid === s.by, top = t.R[0], gap = m && top ? t.val(top) - t.val(m) : 0, arm = (k, label) => `<button class="link" data-a="${k}" data-id="${esc(s.id)}">${ui.armed === k + s.id ? "Tap again to confirm" : label}</button>`;
   const tied = m && t.R.filter(r => r.place === m.place).length > 1;
@@ -285,6 +287,7 @@ function oneShow(s) {
   ${t.R.length ? locked() ? board(t.T) : `<ol class="board">${t.R.map(e => `<li class="still${st.user && e.id === st.user.uid ? " me" : ""}">${projRow(e)}</li>`).join("")}</ol>` : `<p class="empty">No finished teams yet.</p>`}
   ${t.rest.length ? `<ul class="list">${t.rest.map(r => `<li><div><b>${esc(r.name)}</b>${r.owner ? `<small>${esc(r.owner)}</small>` : ""}</div><small class="mut">${r.note}</small></li>`).join("")}</ul>` : ""}
   <p class="mut">${locked() ? "Tap a team to see its archers." : "Picks stay hidden until lineups lock. After that, tap a team to see its archers."}</p>
+  ${showTalk(s)}
   <section class="card invite"><h3>Invite friends</h3><p class="mut">Code</p><div class="code">${esc(s.code)}</div><button class="btn wide" data-a="showsend" data-id="${esc(s.id)}">Send the invite</button><p><button class="link" data-a="showcopy" data-id="${esc(s.id)}">Copy the link</button></p></section>
   ${owner ? `<details class="manage"${ui.mng === s.id ? " open" : ""}><summary>Manage this Showdown</summary><ul class="mini">${s.members.filter(x => x.id !== s.by).map(x => { const k = "kick" + s.id + x.id; return `<li><span>${esc(x.name)}</span><button class="link" data-a="showkick" data-id="${esc(s.id)}" data-u="${esc(x.id)}">${ui.armed === k ? "Tap again to remove" : "Remove"}</button></li>`; }).join("") || `<li class="mut">Nobody else has joined yet.</li>`}</ul>
   <p class="mut">A new code stops the old code and link from working. Everyone already in stays in.</p><p>${arm("showrecode", "Get a new code")}</p><p>${arm("showend", "End this Showdown")}</p></details>` : `<p>${arm("showleave", "Leave this Showdown")}</p>`}`;
@@ -302,13 +305,13 @@ const toShow = id => { ui.sd = id; ui.showForm = null; ui.inv = null; ui.busy = 
 async function copyInvite(s, all) { const t = all ? `${inviteText(s)} ${inviteUrl(s)}` : inviteUrl(s); try { await navigator.clipboard.writeText(t); toast(all ? "Invite copied. Paste it in a text." : "Link copied"); } catch { prompt("Copy this:", t); } }
 
 /* ---------- drawing ---------- */
-const VIEWS = { showdowns: showsView, team: teamView, archers: archersView, standings: standingsView, results: resultsView, talk: talkView, rules: rulesView, commish: commishView };
+const VIEWS = { showdowns: showsView, team: teamView, archers: archersView, standings: standingsView, results: resultsView, rules: rulesView, commish: commishView };
 let lastRoute = "", waiting = false;
 function render(force) {
   if (!st) return; const r = route(), act = document.activeElement, main = $("#main");
   /* Don't redraw under someone who is typing */
   if (!force && r === lastRoute && act && main.contains(act) && /^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName) && !["aq"].includes(act.id)) { waiting = true; head(); return; }
-  waiting = false; head();
+  waiting = false; head(); if (store) store.openTalk(r === "showdowns" && !inviteCode() && st.shows.some(s => s.id === ui.sd) ? ui.sd : "");
   const sel = act && act.id === "aq" ? act.selectionStart : null, y = scrollY;
   const setup = !DEMO && st.ready && !st.game && r !== "commish" && r !== "rules" && r !== "archers";
   const warn = st.err === "rules" ? "The league database isn't set up yet." : st.err ? "Can't reach the league right now. Showing what we have." : setup ? "This league isn't open for entries yet. You can browse archers and draft a team on this device." : !sizeOk() && st.game && !locked() && r === "team" ? "Entries are paused while the lineup is updated. You can pick archers now, and they'll be saved once entries reopen." : "";
@@ -369,7 +372,7 @@ document.addEventListener("click", async e => {
   else if (a === "cdiv") { ui.cdiv = b.dataset.d; ui.preview = null; ui.order = null; render(true); }
   else if (a === "google") store.google().catch(authErr); else if (a === "signout") { clearTimeout(saveT); ui.sd = ui.showForm = null; me = BLANK(); dirty = false; note = ""; try { localStorage.removeItem(DRAFT); } catch {} store.signOut(); }
   else if (a === "reset") { const v = $("#emailform").e.value.trim(); if (!v) return toast("Type your email first."); store.reset(v).then(() => toast("Password reset email sent.")).catch(authErr); }
-  else if (a === "delpost") store.delPost(id).catch(oops);
+  else if (a === "delpost") store.delTalk(ui.sd, id).catch(oops);
   else if (a === "shows") { ui.sd = ui.showForm = null; ui.armed = ""; render(true); scrollTo(0, 0); }
   else if (a === "show") { toShow(id); scrollTo(0, $("#nav").offsetTop - 8); }
   else if (a === "showform") { ui.showForm = b.dataset.v; ui.sd = null; if (inviteCode()) location.hash = "showdowns"; else render(true); const f = $("#main form input"); if (f) f.focus(); }
@@ -397,7 +400,7 @@ document.addEventListener("click", async e => {
 document.addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)), d = ui.cdiv; if (document.activeElement) document.activeElement.blur();
   if (f.id === "emailform") { ui.authUp = true; const up = e.submitter && e.submitter.name === "up"; (up ? store.emailUp(v.e.trim(), v.p, v.n.trim()) : store.emailIn(v.e.trim(), v.p)).catch(authErr); }
-  else if (f.id === "post") { const t = v.t.trim(); if (t) store.post(t).then(() => { f.reset(); render(true); }).catch(oops); }
+  else if (f.id === "post") { const t = v.t.trim(); if (t && ui.sd) store.postTalk(ui.sd, t).then(() => { f.reset(); render(true); }).catch(oops); }
   else if (f.id === "showstart") { const n = cleanName(v.n); if (!n) return toast("Give it a name first."); if (ui.busy) return; ui.busy = true; practice(); store.startShow(n).then(x => { toast("Your Showdown is ready"); toShow(x); }).catch(showErr); }
   else if (f.id === "showcode") { const c = cleanCode(v.c); if (!c) return toast("A code has 6 letters and numbers."); ui.showForm = null; location.hash = "join/" + c; }
   else if (!st.commish) return;

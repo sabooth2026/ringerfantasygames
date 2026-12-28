@@ -40,7 +40,7 @@ with sync_playwright() as p:
     pg.screenshot(path=out + "/standings.png"); pg.click("nav a[href='#results']"); pg.click("[data-a=div][data-d=BB]"); pg.screenshot(path=out + "/results.png")
     pg.click("nav a[href='#rules']"); pg.screenshot(path=out + "/rules.png", full_page=True)
     pg.set_viewport_size({"width": 375, "height": 800})
-    for r in ["team", "archers", "standings", "results", "talk", "rules", "commish"]:
+    for r in ["team", "archers", "standings", "results", "rules", "commish"]:
         pg.goto(L + "#" + r); pg.wait_for_timeout(250); w = pg.evaluate("document.documentElement.scrollWidth"); assert w <= 375, (r, w)
         if r in ("team", "commish", "archers"): pg.screenshot(path=f"{out}/m-{r}.png")
     b.close()
