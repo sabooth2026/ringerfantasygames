@@ -35,3 +35,7 @@ Based on 2026 qualifying scores (`data/scores-2026.json`, from https://info.ians
 - `js/home.js`: front page. `js/engine.js`: scoring. `js/import.js`: reads pasted lists and scores. `js/store.js`: database. `js/app.js`: pages.
 - `data/lancaster-2027.json`: starting archer list. A list saved on the Commissioner tab replaces it.
 - Tests: `npm test`, `python3 tests/browser.py`, `python3 tests/live.py` (the last one uses a stand-in for Firebase and doesn't test the real rules).
+
+## Flags
+`data/places.json` holds each archer's state or country, read from the Lancaster and Vegas results pages by `tools/make-places.mjs`. It is kept apart from the archer list, so pasting a new list keeps the flags. To correct one, add the archer to `FIX` in that tool, or move the name in the file.
+Flag pictures in `img/flags` come from the npm packages `flag-icons` (MIT) and `us-state-flags` (ISC).

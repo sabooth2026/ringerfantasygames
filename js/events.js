@@ -28,6 +28,11 @@ export const LANCASTER_DIVS = {
   LB:  d("Longbow", "Longbow", "#2f6b5e", 32, 4),
 };
 
+/* Block color and bow picture for a division's cards: red for pros, blue for recurve, barebow and longbow, black for the rest */
+const RED = "#c9182d", BLUE = "#1370ad", BLACK = "#000";
+export const LOOK = { OP: [RED, "target"], WOP: [RED, "target"], MOP: [RED, "target"], BH: [BLACK, "hunter"], WBH: [BLACK, "hunter"], BB: [BLUE, "barebow"], WBB: [BLUE, "barebow"],
+  LB: [BLUE, "longbow"], RC: [BLUE, "recurve"], WRC: [BLUE, "recurve"], MRC: [BLUE, "recurve"] };
+
 export const SCORING = {
   qualDepth: 32,            /* 1st = 32 points, 2nd = 31 ... 32nd = 1 */
   cutBonus: 5,              /* made the elimination cut */
@@ -50,7 +55,7 @@ export const EVENTS = {
       .map(([label, d]) => ({ label, divs: [d] })),   /* a flex spot would be { label: "Flex", divs: null } */
     captain: 1.5, scoring: SCORING, maxScore: 660,
     twins: ["Jason Myers"],   /* two people: both shot Open in 2026 */
-    roster: "data/lancaster-2027.json", 
+    roster: "data/lancaster-2027.json", places: "data/places.json",
     past: [{ year: 2026, file: "data/scores-2026.json", url: "https://info.ianseo.net/26LAC/" },   /* newest first */
            { year: 2025, file: "data/scores-2025.json", url: "https://info.ianseo.net/25LAC/" },
            { year: 2026, vegas: true, file: "data/vegas.json", url: "https://ianseo.net/Details.php?toId=27255" },   /* only fills gaps */

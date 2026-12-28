@@ -1,6 +1,7 @@
-import { EVENTS } from "./events.js?v=7";
-import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=7";
-import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=7";
+import { EVENTS, LOOK } from "./events.js?v=8";
+import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=8";
+import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=8";
+import { placeFinder, splitName } from "./places.js?v=8";
 import { liveStore, demoStore, isLocked } from "./store.js";
 import { fakeTeams, fakeResults } from "./demo.js";
 
@@ -13,7 +14,7 @@ const TABS = [["team", "My Team"], ["archers", "Archers"], ["standings", "Standi
 const BLANK = () => ({ name: "", picks: ev.slots.map(() => null), cap: null });
 
 let store, st, base = [], list = [], BY = {}, EXTRA = {}, P = {}, owned = {}, me = BLANK(), dirty = false, saving = false, note = "", seen = "", saveT;
-let cutNames = [];
+let cutNames = [], from = () => null, openId = null;
 let ui = { div: Object.keys(DIV)[0], q: "", adiv: "", show: 100, sort: "n", slot: null, authUp: false, cdiv: Object.keys(DIV)[0], preview: null, order: null, contacts: null, armed: "" };
 try { me = { ...me, ...JSON.parse(localStorage.getItem(DRAFT) || "{}") }; } catch {}
 if (!Array.isArray(me.picks)) me = BLANK();
@@ -79,29 +80,37 @@ function signIn() {
 function teamView() {
   const L = locked(), tot = st.teams.length ? standings(st.teams, P, ev.captain).find(t => st.user && t.id === st.user.uid) : null;
   const probs = teamProblems(me, ev, BY), filled = me.picks.filter(Boolean).length, any = Object.keys(P).length;
-  const rows = ev.slots.map((s, i) => { const a = BY[me.picks[i]], p = a && P[a.id], c = a && me.cap === a.id;
-    return `<li class="slot${c ? " cap" : ""}">${a && !L ? `<button class="ring${c ? " on" : ""}" data-a="cap" data-i="${i}" aria-pressed="${!!c}" aria-label="Make ${esc(a.n)} captain" title="Captain scores ${ev.captain}×">${c ? "C" : ""}</button>` : `<span class="num">${L && c ? "C" : i + 1}</span>`}<div class="who"><small>${esc(s.label)}${a && DIV[a.d].name !== s.label ? " · " + esc(DIV[a.d].name) : ""}${c ? " · Captain" : ""}</small>
-    ${a ? `<b>${esc(a.n)}</b><small class="${a.out ? "warn" : "mut"}">${a.out ? "No longer registered. Pick someone else." : p ? breakdown(p) : `${pastScore(a)} · ${esc(a.t)} Eastern`}</small>` : L ? `<b class="mut">Empty</b>` : `<button class="btn ghost sm" data-a="pick" data-i="${i}">Choose archer</button>`}</div>
-    ${a && any ? `<b class="pts">${p ? n1(p.tot * (c ? ev.captain : 1)) : 0}</b>` : a ? proj(a, c ? ev.captain : 1) : ""}
-    ${a && !L ? `<div class="acts"><button class="cbtn" data-a="drop" data-i="${i}" aria-label="Remove ${esc(a.n)}">✕</button></div>` : ""}</li>`; }).join("");
+  const rows = ev.slots.map((s, i) => { const a = BY[me.picks[i]], p = a && P[a.id], c = !!a && me.cap === a.id, x = c ? ev.captain : 1;
+    if (!a) return `<li class="slot empty-slot" style="--c:${look(s.divs && s.divs[0])[0]}"><span class="flag"><b>${i + 1}</b></span><div class="who"><span class="dv">${esc(s.label)}</span>${L ? `<b class="mut">Empty</b>` : `<button class="btn ghost sm" data-a="pick" data-i="${i}">Choose archer</button>`}</div></li>`;
+    const [first, last] = splitName(a.n), home = from(a.n);
+    return `<li class="slot${c ? " cap" : ""}${openId === a.id ? " open" : ""}" style="--c:${look(a.d)[0]}">${L ? `<span class="flag">${flagArt(a)}${c ? `<i>C</i>` : ""}</span>` : `<button class="flag" data-a="cap" data-i="${i}" aria-pressed="${c}" aria-label="${esc(a.n)}${home ? ", " + esc(home.name) : ""}: ${c ? "your captain" : "make captain"}">${flagArt(a)}${c ? `<i>C</i>` : ""}</button>`}
+    <button class="who" data-a="info" data-id="${esc(a.id)}" aria-expanded="${openId === a.id}"><span class="fn">${esc(first)}</span><span class="ln${last.length > 11 ? " long" : ""}">${esc(last)}</span><span class="dv">${esc(s.label)}${DIV[a.d].name !== s.label ? " · " + esc(DIV[a.d].name) : ""}</span>
+    ${a.out ? `<small class="warn">No longer registered. Pick someone else.</small>` : p ? `<small class="mut">${breakdown(p)}</small>` : `<small class="mut more">${home ? esc(home.name) + "<br>" : ""}${pastScore(a)}<br>${esc(a.t)} Eastern</small>`}</button>
+    ${any ? `<span class="worth"><b>${p ? n1(p.tot * x) : 0}</b><small class="unit">points</small></span>` : a.p != null ? `<span class="worth"><b>${Math.round(a.p * x)}</b><small class="unit">projected</small></span>` : a.g != null ? `<span class="worth avg"><b>~${Math.round(a.g * x)}</b><small>average</small></span>` : ""}
+    ${L ? "" : `<button class="cbtn" data-a="drop" data-i="${i}" aria-label="Remove ${esc(a.n)}">✕</button>`}</li>`; }).join("");
+  const sum = teamSum();
   return `${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>
   ${L ? "" : `<label class="tname">Team name<input id="tname" maxlength="40" value="${esc(me.name)}" placeholder="Name your team"></label><div id="entry" role="status">${entryLine()}</div>`}
-  ${L || !cutNames.length ? "" : `<p class="entry in"><b>The roster spots changed.</b> ${esc(cutNames.join(" and "))} came off your team because there's no longer a spot for ${cutNames.length > 1 ? "them" : "that pick"}.</p>`}<ol class="roster">${rows}</ol></section>
+  ${L || !cutNames.length ? "" : `<p class="entry in"><b>The roster spots changed.</b> ${esc(cutNames.join(" and "))} came off your team because there's no longer a spot for ${cutNames.length > 1 ? "them" : "that pick"}.</p>`}${L ? "" : `<div class="rhead"><span>${filled ? `Tap a flag to make that archer your captain, who scores ${ev.captain}×.` : ""}</span>${sum && !any ? `<b>${sum} projected</b>` : ""}</div>`}<ol class="roster">${rows}</ol></section>
   <aside><section class="card panel">${any ? "" : teamProj()}${tot && any ? `<p class="lbl">Points</p><div class="big">${n1(tot.pts)}</div><p>${ord(tot.place)} of ${st.teams.length} teams</p>` : `<p><b>${filled} of ${ev.slots.length}</b> archers picked</p>`}
   ${L ? `<p class="mut">${st.user && !st.mine ? "This account doesn't have a team in this league." : "Lineups are locked. Good luck!"}</p>` : probs.length ? `<ul class="todo">${probs.slice(0, 4).map(x => `<li>${esc(x)}</li>`).join("")}${probs.length > 4 ? `<li>and ${probs.length - 4} more</li>` : ""}</ul>` : `<p class="ok">Your lineup is complete.</p>`}
   ${st.user && !L ? `<p class="mut" id="savenote" role="status">${esc(note || (st.mine ? "Saved" : ""))}</p>` : ""}
-  ${L ? "" : `<p class="mut">Tap the ring beside an archer to make them your captain, who scores ${ev.captain}×. You can change anything until ${lockWords()}.</p>`}</section>
+  ${L ? "" : `<p class="mut">You can change anything until ${lockWords()}.</p>`}</section>
   ${st.user ? "" : signIn()}</aside></div>`;
 }
 const breakdown = p => [p.rank ? `${ord(p.rank)} in qualifying +${p.q}${p.live ? " (provisional)" : ""}` : "", p.cut ? `Cut +${p.cut}` : "", p.e ? `${p.wins} win${p.wins > 1 ? "s" : ""} +${p.e}` : "", p.f ? `${ord(p.place)} in shoot-up +${p.f}` : ""].filter(Boolean).join(" · ");
 
 /* A real projection, or for someone with no past score, their division's average, marked as a guess */
-const worth = a => a.p ?? a.g, proj = (a, x) => a.p != null ? `<span class="proj"><b>${Math.round(a.p * x)}</b><small>projected</small></span>` : a.g != null ? `<span class="proj avg"><b>about ${Math.round(a.g * x)}</b><small>average</small></span>` : "";
+const worth = a => a.p ?? a.g, proj = (a, x) => a.p != null ? `<span class="proj"><b>${Math.round(a.p * x)}</b><small>projected</small></span>` : a.g != null ? `<span class="proj avg"><b>~${Math.round(a.g * x)}</b><small>average</small></span>` : "";
+/* The flag of an archer's state or country, or the division's bow when no results page says where they're from */
+const look = d => LOOK[d] || ["#000", "target"];
+const flagArt = a => { const h = from(a.n); return h ? `<img src="../img/flags/${h.code}.png" alt="" width="57" height="38" loading="lazy"><span>${esc(h.label)}</span>` : `<img class="bow" src="../img/bows/${look(a.d)[1]}.svg" alt="" loading="lazy">`; };
+const teamSum = () => Math.round(me.picks.map(id => BY[id]).filter(a => a && !a.out && worth(a) != null).reduce((n, a) => n + worth(a) * (me.cap === a.id ? ev.captain : 1), 0));
 const pastScore = a => a.vg ? `${a.vg[0]} with ${a.vg[1]} X${a.vg[1] === 1 ? "" : "'s"} at Vegas ${a.vg[2]}` : a.y ? `${a.y} in ${a.yy || ev.past[0].year}${a.yd ? ` (${esc(DIV[a.yd].name)})` : ""}` : "No past score";
 /* Adds up the picks, and says how many are only an average */
 function teamProj() {
   const A = me.picks.map(id => BY[id]).filter(a => a && !a.out), K = A.filter(a => worth(a) != null), no = K.filter(a => a.p == null).length; if (!K.length) return "";
-  return `<p class="lbl">Team projection</p><div class="big">${Math.round(K.reduce((n, a) => n + worth(a) * (me.cap === a.id ? ev.captain : 1), 0))}</div>${no ? `<p>${no} pick${no > 1 ? "s have" : " has"} no past score, so ${no > 1 ? "they count" : "it counts"} as an average for the division</p>` : ""}`;
+  return `<p class="lbl">Team projection</p><div class="big">${teamSum()}</div>${no ? `<p>${no} pick${no > 1 ? "s have" : " has"} no past score, so ${no > 1 ? "they count" : "it counts"} as an average for the division</p>` : ""}`;
 }
 function pool(divs, q) {
   const k = fold(q).trim(); return list.filter(a => (!divs || divs.includes(a.d)) && (!k || fold(a.n).includes(k)))
@@ -113,7 +122,7 @@ const chips = (act, cur, all, codes = CODES) => `<div class="chips" role="group"
 function archerRows() {
   const slot = ui.slot != null ? ev.slots[ui.slot] : null, divs = ui.adiv ? [ui.adiv] : slot && slot.divs || PICK, L = pool(divs, ui.q), T = st.teams.length;
   return `<div class="sortrow"><span class="mut">${L.length} archer${L.length === 1 ? "" : "s"}</span><span>Sort by <button class="link" data-a="sort" data-v="n" aria-pressed="${ui.sort === "n"}">last name</button> <button class="link" data-a="sort" data-v="p" aria-pressed="${ui.sort === "p"}">projection</button></span></div><ul class="list">${L.slice(0, ui.show).map(a => { const mine = me.picks.includes(a.id), p = P[a.id];
-    return `<li${a.out ? ' class="gone"' : ""}><div><b>${esc(a.n)}</b><small>${tag(a.d)} ${a.out ? "No longer registered" : p ? breakdown(p) : `${pastScore(a)} · ${esc(a.t)} Eastern`}${locked() && T ? ` · on ${Math.round(100 * (owned[a.id] || 0) / T)}% of teams` : ""}</small></div>
+    const h = from(a.n); return `<li${a.out ? ' class="gone"' : ""}><span class="flag sm" style="--c:${look(a.d)[0]}"${h ? ` title="${esc(h.name)}"` : ""}>${flagArt(a)}</span><div><b>${esc(a.n)}</b><small>${tag(a.d)} ${a.out ? "No longer registered" : p ? breakdown(p) : `${pastScore(a)} · ${esc(a.t)} Eastern`}${locked() && T ? ` · on ${Math.round(100 * (owned[a.id] || 0) / T)}% of teams` : ""}</small></div>
     ${p ? `<b class="pts">${n1(p.tot)}</b>` : a.out ? "" : proj(a, 1)}${locked() || a.out ? "" : `<button class="btn sm${mine ? " ghost" : ""}" data-a="${mine ? "dropid" : "add"}" data-id="${esc(a.id)}">${mine ? "Remove" : "Add"}</button>`}</li>`; }).join("")}</ul>
     ${L.length > ui.show ? `<button class="btn ghost" data-a="more">Show more</button>` : ""}`;
 }
@@ -160,7 +169,8 @@ function rulesView() {
   <h3>Projections</h3><p>A projection is a rough guess at an archer's league points. We play out the tournament thousands of times, allowing for good and bad days, and average the points. Each archer's guess is based on the first of these we can find:</p>
   <ol>${ev.past.map(x => `<li><a href="${x.url}">${x.vegas ? "The Vegas Shoot" : "Lancaster qualifying"}, ${x.year}</a></li>`).join("")}</ol>
   <p>Vegas scores an X as 10 and Lancaster scores it as 11, so we add an archer's X's to their Vegas score. Someone who shoots 900 with 85 X's projects higher than someone who shoots 900 with 60.</p>
-  <p>If we can't find a score, you'll see <b>about</b> a number in gray. That's only the average for newcomers in that division. It says nothing about that archer, who could be a beginner or one of the best in the world.</p>
+  <p>If we can't find a score, you'll see a gray number with a <b>~</b> in front. That's only the average for newcomers in that division. It says nothing about that archer, who could be a beginner or one of the best in the world.</p>
+  <h3>Flags</h3><p>A flag shows the state or country listed for the archer at Lancaster or The Vegas Shoot. If we can't find one, you'll see a bow.</p>
   <h3>How the shoot-up works</h3><p>The two lowest-ranked finalists shoot first. Each winner moves up to face the next seed, until someone beats or is beaten by the top seed.</p>
   <h3>Cut and finals by division</h3><table><thead><tr><th>Division</th><th class="r">Cut</th><th class="r">Finalists</th></tr></thead><tbody>${CODES.map(c => `<tr><td>${esc(DIV[c].name)}</td><td class="r">${DIV[c].cut}</td><td class="r">${DIV[c].finalists}</td></tr>`).join("")}</tbody></table>
   <h3>Ties and withdrawals</h3><p>If teams tie, the one saved first wins, so changing your lineup later moves you back in line. An archer who withdraws after lineups lock scores what they earned, or zero.</p>
@@ -266,6 +276,7 @@ document.addEventListener("click", async e => {
   if (a === "pick") { ui.slot = i; ui.q = ""; ui.adiv = ""; ui.show = 100; location.hash = "archers"; }
   else if (a === "noslot") { ui.slot = null; ui.adiv = ""; ui.q = ""; location.hash = "team"; }
   else if (a === "cap") edit(() => { me.cap = me.cap === me.picks[i] ? null : me.picks[i]; });
+  else if (a === "info") { openId = openId === id ? null : id; render(true); document.querySelector(`[data-a=info][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); }
   else if (a === "drop") drop(i); else if (a === "dropid") drop(me.picks.indexOf(id)); else if (a === "add") addArcher(id);
   else if (a === "more") { ui.show += 200; $("#arows").innerHTML = archerRows(); }
   else if (a === "sort") { ui.sort = b.dataset.v; ui.show = 100; $("#arows").innerHTML = archerRows(); }
@@ -315,6 +326,7 @@ setInterval(() => { if (st) head(); }, 30000);
 document.title = `${ev.title.join(" ")} · Ringer Fantasy Games`;
 $("#title").innerHTML = esc(ev.title.join(" ")); $("#legal").textContent = "Fan-run fantasy league. " + (ev.disclaimer || "");
 try { const r = await (await fetch(new URL("../" + ev.roster, import.meta.url))).json(); base = r.list; archersView.pulled = r.pulled; } catch (e) { console.warn("archer list", e); }
+if (ev.places) try { from = placeFinder(await (await fetch(new URL("../" + ev.places + "?v=1", import.meta.url))).json()); } catch (e) { console.warn("flags", e); }
 try { store = await (DEMO ? demoStore : liveStore)(LID, ev, s => { if (store) changed(s); }); changed(store.st); }
 catch (e) { console.warn(e); $("#main").innerHTML = `<p class="note">Can't reach the league right now. Check your connection and reload.</p>`; }
 /* This address used to forward to texasringer.live, and browsers that visited then still remember it.
