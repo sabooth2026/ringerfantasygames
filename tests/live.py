@@ -90,7 +90,8 @@ with sync_playwright() as p:
         pg.evaluate("u=>window.__who={uid:u,email:u+'@x.com',emailVerified:true,displayName:u[0].toUpperCase()+u.slice(1)}", u)
         pg.click("#acct [data-a=signin]"); pg.click("#signin [data-a=google]"); pg.wait_for_selector("[data-a=signout]")
         if page: pg.click(f"nav a[href='#{page}']"); pg.wait_for_timeout(120)
-    who("ann"); assert "not in one yet" in pg.inner_text("#main")
+    who("ann", "team"); assert "Challenge your friends" in pg.inner_text(".promo"); pg.click(".promo .btn"); pg.wait_for_selector("#showstart"); pg.wait_for_timeout(100); assert pg.evaluate("document.activeElement.name") == "n"; pg.click("nav a[href='#showdowns']"); pg.click("[data-a=shows]")
+    assert "not in one yet" in pg.inner_text("#main")
     pg.click("[data-v=start]"); pg.fill("#showstart input", "Booth Family showdown"); assert "Booth Family Showdown" in pg.inner_text("#showas"); pg.click("#showstart button"); pg.wait_for_selector(".code")
     code = pg.inner_text(".code"); pg.click("[data-a=showsend]"); pg.wait_for_timeout(100); clip = pg.evaluate("navigator.clipboard.readText()"); assert code in clip and clip.endswith("#join/" + code), clip
     # a friend opens the link signed out, signs in there, and joins

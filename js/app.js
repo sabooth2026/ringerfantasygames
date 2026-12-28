@@ -194,7 +194,7 @@ function rulesView() {
   <h3>Flags</h3><p>A flag shows the state or country listed for the archer at Lancaster or The Vegas Shoot. If we can't find one, you'll see a bow.</p>
   <h3>How the shoot-up works</h3><p>The two lowest-ranked finalists shoot first. Each winner moves up to face the next seed, until someone beats or is beaten by the top seed.</p>
   <h3>Cut and finals by division</h3><table><thead><tr><th>Division</th><th class="r">Cut</th><th class="r">Finalists</th></tr></thead><tbody>${CODES.map(c => `<tr><td>${esc(DIV[c].name)}</td><td class="r">${DIV[c].cut}</td><td class="r">${DIV[c].finalists}</td></tr>`).join("")}</tbody></table>
-  ${SHOWS ? `<h3>Fantasy Showdowns</h3><p>A Showdown is you against your friends. Anyone can start one and share its code or link, which is the only way in. You make one team, and it counts in every Showdown you join and in the standings with everyone. You can join after lineups lock if your team was entered in time. Showdowns carry over to the next tournament.</p>` : ""}
+  ${SHOWS ? `<h3>Fantasy Showdowns</h3><p>A Showdown is you against your friends. Anyone can create one and share its code or link, which is the only way in. You make one team, and it counts in every Showdown you join and in the standings with everyone. You can join after lineups lock if your team was entered in time. Showdowns carry over to the next tournament.</p>` : ""}
   <h3>Ties and withdrawals</h3><p>If teams tie, the one saved first wins, so changing your lineup later moves you back in line. An archer who withdraws after lineups lock scores what they earned, or zero.</p>
   <p class="mut">Scores are entered by the commissioner and may trail the <a href="${ev.official}">official results</a>. ${esc(ev.disclaimer)}</p></div>`;
 }
@@ -259,18 +259,23 @@ function showTable(s) {
 }
 const showRow = s => { const t = showTable(s), m = t.me; return `<li class="slot" style="--c:var(--royal)"><button class="open" data-a="show" data-id="${esc(s.id)}"><span class="flag"><b>${m ? ord(m.place) : "–"}</b><span>of ${s.members.length}</span></span><span class="who"><span class="ln${s.name.length > 14 ? " long" : ""}">${esc(s.name)}</span><span class="dv">${m ? `${n1(t.val(m))} ${t.unit}` : locked() ? "You have no team entered" : "Finish your team to get a rank"}</span></span><span class="go" aria-hidden="true">›</span></button></li>`; };
 const showRows = () => `<ul class="roster shows">${st.shows.map(showRow).join("")}</ul>`;
-/* On My Team, once there's a place to follow */
-const showStrip = () => SHOWS && locked() && st.user && st.shows.length ? `<section class="strip"><h2>Your Showdowns</h2>${showRows()}</section>` : "";
+/* On My Team: your Showdowns, or an invitation to create the first one */
+const showBtn = (label, cls = "") => `<button class="btn ${cls}" data-a="showform" data-v="start">${label}</button>`;
+function showStrip() {
+  if (!SHOWS || !st.user) return "";
+  if (st.shows.length) return `<section class="strip"><div class="hrow"><h2>Your Showdowns</h2>${showBtn("Create another", "ghost sm")}</div>${showRows()}</section>`;
+  return st.showsReady ? `<section class="promo"><div><h2><i>New</i> Challenge your friends</h2><p>Create a Showdown, text them the link, and see who picked best.</p></div><div class="acts">${showBtn("Create a Showdown")}<button class="link" data-a="showform" data-v="code">Got a code? Join one</button></div></section>` : "";
+}
 const inviteText = s => `Join my Fantasy Showdown for the ${ev.title[0]}. Tap the link or use code ${s.code}.`, inviteUrl = s => `${location.origin}${location.pathname}${DEMO ? "?demo=1" : ""}#join/${s.code}`;
 const back = `<p><button class="link" data-a="shows">← Your Showdowns</button></p>`, inviteCode = () => location.hash.startsWith("#join/") ? cleanCode(location.hash.slice(6)) || "bad" : "";
 function showsView() {
   const code = inviteCode(), s = st.shows.find(x => x.id === ui.sd);
   if (code) return joinView(code); if (s) return oneShow(s);
-  if (st.user && ui.showForm === "start") return `${back}<h2>Start a Showdown</h2><p class="mut">Only people with your code or link can find it or join.</p><form id="showstart"><label>Name it<input name="n" maxlength="30" required autocomplete="off" placeholder="Tuesday Night"></label><p class="mut" id="showas"></p><button class="btn">Start it</button></form>`;
+  if (st.user && ui.showForm === "start") return `${back}<h2>Create a Showdown</h2><p class="mut">Only people with your code or link can find it or join.</p><form id="showstart"><label>Name it<input name="n" maxlength="30" required autocomplete="off" placeholder="Tuesday Night"></label><p class="mut" id="showas"></p><button class="btn">Create it</button></form>`;
   if (ui.showForm === "code") return `${back}<h2>Join a Showdown</h2><p class="mut">Type the code your friend sent you.</p><form id="showcode"><label>Code<input name="c" maxlength="120" required autocomplete="off" autocapitalize="characters" spellcheck="false" class="codebox"></label><button class="btn">Find it</button></form>`;
-  const acts = `<div class="two"><button class="btn" data-a="showform" data-v="start">Start one</button><button class="btn ghost" data-a="showform" data-v="code">Join with a code</button></div>`;
-  if (!st.user) return `<h2>Fantasy Showdowns</h2><p>You against your friends. Start one, text your friends the code, and see who picked best. Your one team counts in every Showdown you join, and in the standings with everyone.</p><p><button class="btn ghost" data-a="showform" data-v="code">Join with a code</button></p>${signIn()}`;
-  return `<h2>Your Showdowns</h2><p class="mut">You against your friends. Your one team counts in all of them.</p>${st.shows.length ? showRows() : st.showsReady ? `<p class="empty">You're not in one yet. Start one and text your friends the code.</p>` : `<p class="empty">Loading…</p>`}${acts}`;
+  const acts = `<div class="two"><button class="btn" data-a="showform" data-v="start">Create a Showdown</button><button class="btn ghost" data-a="showform" data-v="code">Join with a code</button></div>`;
+  if (!st.user) return `<h2>Fantasy Showdowns</h2><p>You against your friends. Create one, text your friends the code, and see who picked best. Your one team counts in every Showdown you join, and in the standings with everyone.</p><p><button class="btn ghost" data-a="showform" data-v="code">Join with a code</button></p>${signIn()}`;
+  return `<h2>Your Showdowns</h2><p class="mut">You against your friends. Your one team counts in all of them.</p>${st.shows.length ? showRows() : st.showsReady ? `<p class="empty">You're not in one yet. Create one and text your friends the code.</p>` : `<p class="empty">Loading…</p>`}${acts}`;
 }
 function joinView(code) {
   const v = ui.inv && ui.inv.code === code ? ui.inv : null;
@@ -286,13 +291,14 @@ function showTalk(s) {
 }
 function oneShow(s) {
   const t = showTable(s), m = t.me, owner = st.user && st.user.uid === s.by, top = t.R[0], gap = m && top ? t.val(top) - t.val(m) : 0, arm = (k, label) => `<button class="link" data-a="${k}" data-id="${esc(s.id)}">${ui.armed === k + s.id ? "Tap again to confirm" : label}</button>`;
+  const alone = s.members.length < 2, invite = `<section class="card invite"><h3>${alone ? "Now invite your friends" : "Invite friends"}</h3><p class="mut">Code</p><div class="code">${esc(s.code)}</div><button class="btn wide" data-a="showsend" data-id="${esc(s.id)}">Send the invite</button><p><button class="link" data-a="showcopy" data-id="${esc(s.id)}">Copy the link</button></p></section>`;
   const tied = m && t.R.filter(r => r.place === m.place).length > 1;
-  return `${back}<h2>${esc(s.name)} Showdown</h2>${m && t.R.length > 1 ? `<section class="card panel you"><span class="n">${ord(m.place)}</span><p><b>of ${t.R.length} ranked teams</b><br>${gap > 0 ? `${n1(gap)} point${gap === 1 ? "" : "s"} behind 1st` : tied || m.place > 1 ? "Tied for the lead" : `${n1(t.val(m) - t.val(t.R[1]))} ahead of 2nd`}</p></section>` : ""}
+  return `${back}<h2>${esc(s.name)} Showdown</h2>${alone ? invite : ""}${m && t.R.length > 1 ? `<section class="card panel you"><span class="n">${ord(m.place)}</span><p><b>of ${t.R.length} ranked teams</b><br>${gap > 0 ? `${n1(gap)} point${gap === 1 ? "" : "s"} behind 1st` : tied || m.place > 1 ? "Tied for the lead" : `${n1(t.val(m) - t.val(t.R[1]))} ahead of 2nd`}</p></section>` : ""}
   ${t.R.length ? locked() ? board(t.T) : `<ol class="board">${t.R.map(e => `<li class="still${st.user && e.id === st.user.uid ? " me" : ""}">${projRow(e)}</li>`).join("")}</ol>` : `<p class="empty">No finished teams yet.</p>`}
   ${t.rest.length ? `<ul class="list">${t.rest.map(r => `<li><div><b>${esc(r.name)}</b>${r.owner ? `<small>${esc(r.owner)}</small>` : ""}</div><small class="mut">${r.note}</small></li>`).join("")}</ul>` : ""}
   <p class="mut">${locked() ? "Tap a team to see its archers." : "Picks stay hidden until lineups lock. After that, tap a team to see its archers."}</p>
   ${showTalk(s)}
-  <section class="card invite"><h3>Invite friends</h3><p class="mut">Code</p><div class="code">${esc(s.code)}</div><button class="btn wide" data-a="showsend" data-id="${esc(s.id)}">Send the invite</button><p><button class="link" data-a="showcopy" data-id="${esc(s.id)}">Copy the link</button></p></section>
+  ${alone ? "" : invite}
   ${owner ? `<details class="manage"${ui.mng === s.id ? " open" : ""}><summary>Manage this Showdown</summary><ul class="mini">${s.members.filter(x => x.id !== s.by).map(x => { const k = "kick" + s.id + x.id; return `<li><span>${esc(x.name)}</span><button class="link" data-a="showkick" data-id="${esc(s.id)}" data-u="${esc(x.id)}">${ui.armed === k ? "Tap again to remove" : "Remove"}</button></li>`; }).join("") || `<li class="mut">Nobody else has joined yet.</li>`}</ul>
   <p class="mut">A new code stops the old code and link from working. Everyone already in stays in.</p><p>${arm("showrecode", "Get a new code")}</p><p>${arm("showend", "End this Showdown")}</p></details>` : `<p>${arm("showleave", "Leave this Showdown")}</p>`}`;
 }
@@ -381,7 +387,7 @@ document.addEventListener("click", async e => {
   else if (a === "delpost") store.delTalk(ui.sd, id).catch(oops);
   else if (a === "shows") { ui.sd = ui.showForm = null; ui.armed = ""; render(true); scrollTo(0, 0); }
   else if (a === "show") { toShow(id); scrollTo(0, $("#nav").offsetTop - 8); }
-  else if (a === "showform") { ui.showForm = b.dataset.v; ui.sd = null; if (inviteCode()) location.hash = "showdowns"; else render(true); const f = $("#main form input"); if (f) f.focus(); }
+  else if (a === "showform") { ui.showForm = b.dataset.v; ui.sd = null; const go = () => { const f = $("#main form input"); if (f) f.focus(); }; if (inviteCode() || route() !== "showdowns") { location.hash = "showdowns"; setTimeout(() => { scrollTo(0, 0); go(); }, 60); } else { render(true); go(); } }
   else if (a === "showjoin") { if (ui.busy) return; ui.busy = true; b.disabled = true; practice(); store.joinShow(ui.inv).then(x => { toast("You're in"); toShow(x); }).catch(showErr); }
   else if (a === "showsend" || a === "showcopy") { const s = st.shows.find(x => x.id === id); if (!s) return; if (a === "showsend" && navigator.share && matchMedia("(pointer:coarse)").matches) navigator.share({ text: inviteText(s), url: inviteUrl(s) }).catch(e => e.name === "AbortError" || copyInvite(s, true)); else copyInvite(s, a === "showsend"); }
   else if (a === "showkick" || a === "showrecode" || a === "showend") { ui.mng = id;
