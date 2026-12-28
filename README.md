@@ -1,4 +1,4 @@
-# ringerfantasygames.com
+# Fantasy Archery (fantasyarchery.live)
 
 Fantasy leagues for big archery tournaments. First league: the 2027 Lancaster Archery Classic.
 Hosted on GitHub Pages; sign-ins and data live in the existing Firebase project `ringer-fantasy`.
@@ -6,7 +6,7 @@ Hosted on GitHub Pages; sign-ins and data live in the existing Firebase project 
 ## Before launch
 1. **Pages:** Settings → Pages → Deploy from a branch → `main`, `/ (root)`. Test address: `https://sabooth2026.github.io/ringerfantasygames/`
 2. **Database rules:** Firebase console → Firestore Database → Rules. Paste the block from `firestore.rules.add` next to the other `match` blocks, then Publish. It only adds; existing Texas Ringer rules stay as they are.
-3. **Sign-in:** Firebase console → Authentication → Settings → Authorized domains. Add `sabooth2026.github.io`, `ringerfantasygames.com` and `www.ringerfantasygames.com`.
+3. **Sign-in:** Firebase console → Authentication → Settings → Authorized domains. Add `sabooth2026.github.io`, `fantasyarchery.live` and `www.fantasyarchery.live`.
 4. **Open the league:** sign in, go to Commissioner, check the lock time, and choose Open the league.
 5. **Domain, last:** remove the forward to texasringer.live, point DNS at GitHub Pages, then set the custom domain under Settings → Pages.
 
