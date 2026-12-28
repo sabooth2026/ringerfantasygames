@@ -18,7 +18,9 @@ const LINE = /^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,?\s+\d{1,2}:\d{2}\s*[AP]
 const line = s => { const m = s.match(/^(\w{3})\w*,?\s+0?(\d{1,2}):(\d{2})\s*([AP]M)$/i); return m ? `${m[1]} ${m[2]}:${m[3]} ${m[4].toUpperCase()}` : s; };
 
 /* The Academy's registration page, copied whole: division, then name / line time pairs. */
-export function parseRegistrations(text, divisions) {
+/* The same name twice in a division is one person entered twice, so the extra is left out. "twins" lists names known to be two people */
+export function parseRegistrations(text, divisions, twins = []) {
+  const two = new Set(twins.map(key));
   const L = String(text).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   const byName = Object.fromEntries(Object.entries(divisions).map(([c, d]) => [key(d.name), c]));
   const out = [], skipped = {}; let div = null, head = null; const seen = {};
@@ -28,6 +30,7 @@ export function parseRegistrations(text, divisions) {
       if (!div) { skipped[head] = (skipped[head] || 0) + 1; i++; continue; }
       const n = flipName(L[i]), base = `${div}-${key(n).replace(/ /g, "-") || "x"}`;
       seen[base] = (seen[base] || 0) + 1;
+      if (seen[base] > 1 && !two.has(key(n))) { i++; continue; }
       out.push({ id: seen[base] > 1 ? `${base}-${seen[base]}` : base, n, d: div, t: line(L[i + 1]) }); i++;
     } else if (!L[i].includes(",") && !LINE.test(L[i])) { head = L[i]; div = byName[key(L[i])] || null; }
   }
@@ -35,6 +38,8 @@ export function parseRegistrations(text, divisions) {
 }
 
 /* New list replaces the old one, but archers who vanish are kept and marked out so picks never break. */
+/* A pick of an extra entry that has since been taken off counts as a pick of the archer */
+export const realId = (id, byId) => { const b = id && !byId[id] ? id.replace(/-\d+$/, "") : id; return b && byId[b] ? b : id; };
 export function mergeRoster(prev, fresh) {
   const F = new Map(fresh.map(a => [a.id, a])), P = new Set(prev.map(a => a.id));
   const gone = prev.filter(a => !F.has(a.id)).map(a => ({ ...a, out: true }));

@@ -1,4 +1,4 @@
-import { EVENTS, ARCHIVE, lineup } from "./events.js?v=6";
+import { EVENTS, ARCHIVE, lineup } from "./events.js?v=7";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const at = new URLSearchParams(location.search).get("on"), now = at ? Date.parse(at) || Date.now() : Date.now(); /* ?on=2027-02-01 previews the page on that date */
 const { main: m, next, local, past } = lineup(EVENTS, ARCHIVE, now);

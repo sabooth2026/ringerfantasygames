@@ -49,6 +49,7 @@ export const EVENTS = {
       ["Barebow", "BB"], ["Women's Barebow", "WBB"], ["Longbow", "LB"], ["Olympic Recurve", "RC"], ["Women's Olympic Recurve", "WRC"]]
       .map(([label, d]) => ({ label, divs: [d] })),   /* a flex spot would be { label: "Flex", divs: null } */
     captain: 1.5, scoring: SCORING, maxScore: 660,
+    twins: ["Jason Myers"],   /* two people: both shot Open in 2026 */
     roster: "data/lancaster-2027.json", 
     past: [{ year: 2026, file: "data/scores-2026.json", url: "https://info.ianseo.net/26LAC/" },   /* newest first */
            { year: 2025, file: "data/scores-2025.json", url: "https://info.ianseo.net/25LAC/" },

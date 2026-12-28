@@ -1,6 +1,6 @@
-import { EVENTS } from "./events.js?v=6";
-import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=6";
-import { fold, key, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js";
+import { EVENTS } from "./events.js?v=7";
+import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=7";
+import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=7";
 import { liveStore, demoStore, isLocked } from "./store.js";
 import { fakeTeams, fakeResults } from "./demo.js";
 
@@ -30,12 +30,14 @@ const oops = e => { console.warn(e); toast(e && e.code === "permission-denied" ?
 function changed(s) {
   st = s; list = (st.roster || { list: base }).list; BY = Object.fromEntries(list.map(a => [a.id, a]));
   EXTRA = Object.assign({}, ...Object.values(st.results).map(r => r.names || {}));
+  st.teams = st.teams.map(t => ({ ...t, picks: (t.picks || []).map(id => realId(id, BY)), cap: realId(t.cap, BY) }));
   P = points(st.results, DIV, SC); owned = {}; st.teams.forEach(t => (t.picks || []).forEach(i => i && (owned[i] = (owned[i] || 0) + 1)));
   /* First look at this account's team: a saved team wins over a draft; with no saved team, the draft is entered */
   const who = st.user && st.mineReady && sizeOk() ? st.user.uid : "";
   if (!st.user) seen = "";
   else if (who && who !== seen) { seen = who; if (st.mine) dirty = false; else if (me.name.trim() && me.picks.some(Boolean) && canSave()) { dirty = true; queueSave(); } }
   if (st.mine && !dirty && !saving) me = { name: st.mine.name || "", picks: st.mine.picks || [], cap: st.mine.cap || null };
+  me.picks = me.picks.map(id => realId(id, BY)); me.cap = realId(me.cap, BY);
   if (list.length && !locked()) {
     const was = me.picks, now = reseat(was, ev.slots, BY), off = was.filter(id => id && !now.includes(id)); me.picks = now;
     if (off.length) { cutNames = off.map(id => BY[id].n); if (off.includes(me.cap)) me.cap = null; if (st.mine && canSave()) { dirty = true; queueSave(); } }
@@ -243,7 +245,7 @@ function head() {
 /* ---------- actions ---------- */
 /* A new archer list gets fresh projections. If that can't run, the list is still saved without them. */
 async function newProjections(l) {
-  try { const [{ addProjections, pastScores }, ...S] = await Promise.all([import("./project.js?v=7"), ...ev.past.map(x => fetch(new URL("../" + x.file, import.meta.url)).then(r => r.json()))]); return addProjections(l, ev.past.map((x, i) => pastScores(x, S[i])), DIV, SC); }
+  try { const [{ addProjections, pastScores }, ...S] = await Promise.all([import("./project.js?v=8"), ...ev.past.map(x => fetch(new URL("../" + x.file, import.meta.url)).then(r => r.json()))]); return addProjections(l, ev.past.map((x, i) => pastScores(x, S[i])), DIV, SC); }
   catch (e) { console.warn("projections", e); toast("Saved without new projections."); return l; }
 }
 const mut = (d, fn, ok) => store.mutateDiv(d, fn).then(() => ok && toast(ok)).catch(oops);
@@ -293,7 +295,7 @@ document.addEventListener("submit", async e => {
   else if (!st.commish) return;
   else if (f.id === "game") { /* Central time, allowing for daylight saving on the chosen date */
     const guess = Date.parse(v.at + ":00Z"), off = guess - Date.parse(new Date(guess).toLocaleString("sv-SE", { timeZone: "America/Chicago" }).replace(" ", "T") + "Z"); store.setGame({ lockAt: guess + off, lock: v.lock, picks: ev.slots.length }).then(() => toast("League saved")).catch(oops); }
-  else if (f.id === "roster") { const { list: fresh } = parseRegistrations(v.t, DIV), m = mergeRoster(list, fresh), now = list.filter(a => !a.out).length;
+  else if (f.id === "roster") { const { list: fresh } = parseRegistrations(v.t, DIV, ev.twins), m = mergeRoster(list, fresh), now = list.filter(a => !a.out).length;
     const ok = fresh.length > 20 && fresh.length > now * .7; ui.preview = { k: "roster", ok, list: m.list, msg: ok ? `Found ${fresh.length} archers: ${m.added} new, ${m.removed} no longer registered.` : `Found only ${fresh.length} archers, against ${now} now. That looks like part of the page, so nothing was changed. Copy the whole page and try again.` }; render(true); }
   else if (f.id === "all") { ui.preview = checkAll(v.t); render(true); }
   else if (f.id === "scores") { const r = parseScores(v.t, list.filter(a => a.d === d), ev.maxScore), n = Object.keys(r.q).length;
