@@ -1,4 +1,4 @@
-import { EVENTS, LOOK } from "./events.js?v=9";
+import { EVENTS, LOOK } from "./events.js?v=10";
 import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=8";
 import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=8";
 import { placeFinder, splitName } from "./places.js?v=8";
@@ -177,7 +177,7 @@ function talkView() {
 }
 function rulesView() {
   const best = SC.qualDepth + SC.cutBonus + 3 * SC.elimWin + SC.finish[0];
-  return `<div class="prose"><h2>How it works</h2>${ev.prize ? `<h3>Prizes</h3><p>${ev.free ? "This league is free to join. " : ""}${esc(ev.prize)}</p>` : ""}<h3>Pick ${ev.slots.length} archers</h3><ul>${ev.slots.map(s => `<li><b>${esc(s.label)}</b>${s.divs ? s.divs.length > 1 ? ": men's or women's division" : "" : ": any adult division"}</li>`).join("")}</ul>
+  return `<div class="prose"><h2>How it works</h2>${ev.free ? `<p>This league is free to join.</p>` : ""}${ev.prize ? `<h3>Prizes</h3><p>${esc(ev.prize)}</p>` : ""}<h3>Pick ${ev.slots.length} archers</h3><ul>${ev.slots.map(s => `<li><b>${esc(s.label)}</b>${s.divs ? s.divs.length > 1 ? ": men's or women's division" : "" : ": any adult division"}</li>`).join("")}</ul>
   <p>Anyone can pick the same archer. Choose one captain, whose points count ${ev.captain}×. Lineups lock ${lockWords()}, just as the first line starts shooting. Until then nobody else can see your picks, including the commissioner on this site. Once your team is complete, everyone can see its projected total and projected place on the Standings tab.</p>
   <h3>Scoring</h3><table><tbody><tr><td>Qualifying rank in the division</td><td class="r">1st = ${SC.qualDepth}, 2nd = ${SC.qualDepth - 1} … ${SC.qualDepth}nd = 1</td></tr><tr><td>Makes the elimination cut</td><td class="r">+${SC.cutBonus}</td></tr><tr><td>Each elimination match won, byes included</td><td class="r">+${SC.elimWin}</td></tr><tr><td>Shoot-up finish: 1st / 2nd / 3rd</td><td class="r">+${SC.finish.join(" / +")}</td></tr></tbody></table>
   <p>The most one archer can score is ${best}, or ${n1(best * ev.captain)} as captain. Divisions with a 16-archer bracket have one fewer elimination round, so their best is ${best - SC.elimWin}.</p>

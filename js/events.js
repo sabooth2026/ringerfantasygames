@@ -43,7 +43,7 @@ export const SCORING = {
 export const EVENTS = {
   "lancaster-2027": {
     status: "ready", name: "2027 Lancaster Archery Classic", year: 2027, title: ["2027 Lancaster Classic", "Fantasy League"],
-    free: true, prize: "The top 3 teams win free SpiderSilk Bow Strings.",
+    free: true, prize: "",   /* no prizes for now. Fill in a sentence here and it shows on the front page, My Team and Rules */
     blurb: "An 11 is the best arrow you can shoot, so pick 11 archers. Then name a captain.",
     firstDay: "Thursday, January 21",
     where: "Spooky Nook Sports, Manheim, Pennsylvania", dates: "January 21–24, 2027",

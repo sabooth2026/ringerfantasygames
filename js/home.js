@@ -1,4 +1,4 @@
-import { EVENTS, ARCHIVE, lineup } from "./events.js?v=9";
+import { EVENTS, ARCHIVE, lineup } from "./events.js?v=10";
 import { drawTimer } from "./timer.js?v=1";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const at = new URLSearchParams(location.search).get("on"), now = at ? Date.parse(at) || Date.now() : Date.now(); /* ?on=2027-02-01 previews the page on that date */
@@ -11,7 +11,7 @@ const TARGET = `<img class="target" src="img/target.svg?v=1" alt="" width="980" 
 const count = n => ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"][n];
 const kind = s => !s.divs ? "flex" : /Pro/.test(s.label) ? "pro" : /bow$|Recurve/.test(s.label) ? "trad" : "";
 const status = { open: `Locks ${esc(lock)}`, live: "Lineups are locked", final: "The results are in", soon: "Picks aren't open yet. Check back closer to the tournament." }[phase];
-document.getElementById("hero").innerHTML = m ? `<section class="wrap event">${TARGET}<h1>${esc(phase === "soon" ? m.name : m.title.join(" "))}</h1><p class="pitch">${esc(m.blurb)}${m.prize && phase !== "final" ? ` ${m.free ? "Free to join. " : ""}${esc(m.prize)}` : ""}</p>${btn ? `<a class="btn" href="${m.id}/${btn[1]}">${btn[0]}</a>` : ""}<p class="key">${status}</p><p>${esc(m.dates)}<br>${esc(m.where)}</p></section>` : "";
+document.getElementById("hero").innerHTML = m ? `<section class="wrap event">${TARGET}<h1>${esc(phase === "soon" ? m.name : m.title.join(" "))}</h1><p class="pitch">${esc(m.blurb)}${phase !== "final" ? `${m.free ? " Free to join." : ""}${m.prize ? " " + esc(m.prize) : ""}` : ""}</p>${btn ? `<a class="btn" href="${m.id}/${btn[1]}">${btn[0]}</a>` : ""}<p class="key">${status}</p><p>${esc(m.dates)}<br>${esc(m.where)}</p></section>` : "";
 document.getElementById("home").innerHTML = `${m && m.slots ? `<div class="split"><section><h2>${count(m.slots.length)} spots to fill</h2><ul class="spots">${m.slots.map(s => `<li class="${kind(s)}">${esc(s.label)}${s.divs ? "" : ": any adult division"}</li>`).join("")}${m.slots.length % 3 === 2 ? `<li class="flex">One of them is your captain</li>` : ""}</ul></section>
 <section><h2>How you score</h2><dl class="score">${[["Qualifying rank, 1st to " + m.scoring.qualDepth + "nd", m.scoring.qualDepth + " to 1"], ["Makes the cut", m.scoring.cutBonus], ["Each elimination win", m.scoring.elimWin], ["Shoot-up: 1st, 2nd, 3rd", m.scoring.finish.join(", ")], ["Your captain", m.captain + "×"]].map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl></section></div>` : ""}
 ${next.map((e, i) => `<section class="next"><div><h2>${i ? "" : "Next up: "}${esc(e.name)}</h2><p>${esc(e.dates)} · ${esc(e.where)}</p></div>${e.status === "ready" ? `<a href="${e.id}/">Open league</a>` : `<p>Picks open later</p>`}</section>`).join("")}
