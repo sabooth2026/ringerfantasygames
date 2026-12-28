@@ -32,7 +32,11 @@ with sync_playwright() as p:
     cfg = pg.evaluate("window.RINGER_CONFIG.commissionerEmails[0]")
     # draft before signing in
     pg.fill("#tname", "Draft Team"); pg.click(".slot:nth-child(1) [data-a=pick]"); pg.click("#arows [data-a=add]")
-    pg.evaluate("e=>window.__who={uid:'boss',email:e,emailVerified:true,displayName:'Boss'}", cfg); pg.click("[data-a=google]"); pg.wait_for_selector("nav a[href='#commish']")
+    pg.evaluate("e=>window.__who={uid:'boss',email:e,emailVerified:true,displayName:'Boss'}", cfg)
+    # every Sign in button opens the same box: top right on any tab, beside Build your team, and in the countdown bar
+    pg.click("nav a[href='#archers']"); pg.click("#acct [data-a=signin]"); assert pg.is_visible("#signin"); pg.keyboard.press("Escape"); assert not pg.is_visible("#signin")
+    pg.click("nav a[href='#team']"); pg.click(".hrow [data-a=signin]"); pg.click("#signin summary"); pg.click("#signin [data-a=reset]"); assert pg.evaluate("document.querySelector('#toast').closest('dialog')!==null && document.querySelector('#toast').textContent==='Type your email first.'"); pg.click("[data-a=shut]"); assert not pg.is_visible("#signin")
+    pg.click("#acct [data-a=signin]"); pg.click("#signin [data-a=google]"); pg.wait_for_function("!document.querySelector('#signin').open"); pg.wait_for_selector("nav a[href='#commish']")
     pg.click("nav a[href='#commish']"); assert pg.input_value("#game input") == "2027-01-21T11:00"; pg.click("#game button")
     pg.wait_for_function("window.__fb.d['games/lancaster-2027/teams/boss']")
     at = pg.evaluate("window.__fb.d['games/lancaster-2027'].lockAt.toMillis()"); assert at == 1800550800000, at
@@ -52,7 +56,7 @@ with sync_playwright() as p:
     pg.evaluate("()=>{window.__fb.d['games/lancaster-2027/data/r_OP'].seeds=['OP-mike-schloesser'];window.__fb.s.forEach(f=>f())}"); pg.fill("#all textarea", page(2027,600)); pg.click("#all button"); assert "Bracket already started" in pg.inner_text("#main")
     pg.evaluate("()=>{delete window.__fb.d['games/lancaster-2027/data/r_OP'];window.__fb.s.forEach(f=>f())}")
     # a second player: no commissioner tab, no peeking
-    pg.click("[data-a=signout]"); pg.evaluate("window.__who={uid:'p2',email:'p2@x.com',emailVerified:true,displayName:'P2'}"); pg.click("nav a[href='#team']"); pg.click("[data-a=google]"); pg.wait_for_timeout(300)
+    pg.click("[data-a=signout]"); pg.evaluate("window.__who={uid:'p2',email:'p2@x.com',emailVerified:true,displayName:'P2'}"); pg.click("nav a[href='#team']"); pg.click(".hrow [data-a=signin]"); pg.click("#signin [data-a=google]"); pg.wait_for_timeout(300)
     assert not pg.locator("nav a[href='#commish']").count(); assert pg.input_value("#tname") == "", "previous user's draft leaked"
     pg.fill("#tname", "Second"); pg.wait_for_function("window.__fb.d['games/lancaster-2027/teams/p2']")
     assert not pg.evaluate("window.__fb.denied.length"), "asked for hidden picks before the lock"
@@ -84,15 +88,14 @@ with sync_playwright() as p:
     def who(u, page="showdowns"):
         if pg.locator("[data-a=signout]").count(): pg.click("[data-a=signout]")
         pg.evaluate("u=>window.__who={uid:u,email:u+'@x.com',emailVerified:true,displayName:u[0].toUpperCase()+u.slice(1)}", u)
-        if not pg.locator("[data-a=google]").count(): pg.click("nav a[href='#team']")
-        pg.click("[data-a=google]"); pg.wait_for_selector("[data-a=signout]")
+        pg.click("#acct [data-a=signin]"); pg.click("#signin [data-a=google]"); pg.wait_for_selector("[data-a=signout]")
         if page: pg.click(f"nav a[href='#{page}']"); pg.wait_for_timeout(120)
     who("ann"); assert "not in one yet" in pg.inner_text("#main")
     pg.click("[data-v=start]"); pg.fill("#showstart input", "Booth Family showdown"); assert "Booth Family Showdown" in pg.inner_text("#showas"); pg.click("#showstart button"); pg.wait_for_selector(".code")
     code = pg.inner_text(".code"); pg.click("[data-a=showsend]"); pg.wait_for_timeout(100); clip = pg.evaluate("navigator.clipboard.readText()"); assert code in clip and clip.endswith("#join/" + code), clip
     # a friend opens the link signed out, signs in there, and joins
     pg.click("[data-a=signout]"); pg.evaluate("h=>location.hash=h", "join/" + code); pg.wait_for_selector("text=You're invited to the Booth Family Showdown"); assert "Sign in below" in pg.inner_text("#main")
-    pg.evaluate("window.__who={uid:'bob',email:'bob@x.com',emailVerified:true,displayName:'Bob'}"); pg.click("[data-a=google]"); pg.click("[data-a=showjoin]"); pg.wait_for_selector(".you"); s = pg.inner_text("#main")
+    pg.evaluate("window.__who={uid:'bob',email:'bob@x.com',emailVerified:true,displayName:'Bob'}"); pg.click("#main [data-a=google]"); pg.click("[data-a=showjoin]"); pg.wait_for_selector(".you"); s = pg.inner_text("#main")
     assert "2nd" in s and "Team ann" in s and "Team bob" in s and "Team cat" not in s and "Manage" not in s, s
     assert not any(k in s for k in ids[0]), "picks leaked"
     # opening the same link again goes straight in; a wrong code says so

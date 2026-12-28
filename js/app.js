@@ -28,11 +28,11 @@ const tag = d => `<span class="tag" style="background:${look(d)[0]}">${esc(DIV[d
 const nm = id => id ? esc(BY[id] ? BY[id].n : EXTRA[id] || "Unknown archer") : `<span class="mut">To come</span>`;
 const SHOWS = !!(ev.showdowns || DEMO);
 const route = () => { const r = location.hash.slice(1); if (SHOWS && r.startsWith("join/")) return "showdowns"; if (SHOWS && r === "talk") return "showdowns"; if (r === "showdowns" && !SHOWS) return "team"; return TABS.some(t => t[0] === r) ? r : "team"; };
-const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 3200); };
+const toast = m => { const t = $("#toast"), D = $("#signin"); (D && D.open ? D : document.body).append(t); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 3200); };
 const oops = e => { console.warn(e); toast(e && e.code === "permission-denied" ? (locked() ? "Lineups are locked, so that can't be saved." : "The database refused that. Check that the new rules are published.") : "That didn't save. Check your connection and try again."); };
 
 function changed(s) {
-  st = s; list = (st.roster || { list: base }).list; BY = Object.fromEntries(list.map(a => [a.id, a]));
+  st = s; if (st.user && $("#signin") && $("#signin").open) $("#signin").close(); list = (st.roster || { list: base }).list; BY = Object.fromEntries(list.map(a => [a.id, a]));
   EXTRA = Object.assign({}, ...Object.values(st.results).map(r => r.names || {}));
   st.teams = st.teams.map(t => ({ ...t, picks: (t.picks || []).map(id => realId(id, BY)), cap: realId(t.cap, BY) }));
   P = points(st.results, DIV, SC); owned = {}; st.teams.forEach(t => (t.picks || []).forEach(i => i && (owned[i] = (owned[i] || 0) + 1)));
@@ -74,11 +74,16 @@ function entryLine() {
   if (locked()) return "";
   if (st.user && st.mine) { const p = teamProblems(me, ev, BY).length; return `<p class="entry in"><b>You're in the league.</b> ${p ? "Finish your lineup before it locks." : "Your lineup is complete."} Changes save by themselves.</p>`; }
   if (!me.name.trim() && !me.picks.some(Boolean)) return "";
-  return `<p class="entry"><b>You're not entered yet.</b> ${!st.user ? "Sign in to enter this team." : !me.name.trim() ? "Type a team name above to save your picks and enter." : canSave() ? "Saving your team…" : "Your picks are kept on this device for now."}</p>`;
+  return `<p class="entry"><b>You're not entered yet.</b> ${!st.user ? `<a href="#signin">Sign in</a> to enter this team.` : !me.name.trim() ? "Type a team name above to save your picks and enter." : canSave() ? "Saving your team…" : "Your picks are kept on this device for now."}</p>`;
 }
 const showEntry = () => { const e = $("#entry"); if (e) e.innerHTML = entryLine(); };
 
 /* ---------- views ---------- */
+/* The sign-in box every "Sign in" button opens, on any tab */
+function openSignIn() {
+  let D = $("#signin"); if (!D) { D = document.createElement("dialog"); D.id = "signin"; D.setAttribute("aria-label", "Sign in"); document.body.append(D); D.addEventListener("click", e => { if (e.target === D) D.close(); }); D.addEventListener("close", () => document.body.append($("#toast"))); }
+  ui.authUp = false; D.innerHTML = `<button class="shut" data-a="shut" aria-label="Close">✕</button>${signIn()}`; if (!D.open) D.showModal();
+}
 function signIn() {
   return `<section class="card signin"><h3>Sign in to enter</h3><p class="mut">Your picks are kept on this device until you sign in. Texas Ringer fantasy accounts work here too. League commissioners can see your email address.</p>
   <button class="btn" data-a="google">Continue with Google</button>
@@ -100,14 +105,13 @@ function teamView() {
     ${any ? `<span class="worth"><b>${p ? n1(p.tot * x) : 0}</b><small class="unit">points</small></span>` : a.p != null ? `<span class="worth"><b>${Math.round(a.p * x)}</b><small class="unit">projected</small></span>` : a.g != null ? `<span class="worth avg"><b>~${Math.round(a.g * x)}</b><small>average</small></span>` : ""}
     ${L ? "" : `<button class="cbtn" data-a="drop" data-i="${i}" aria-label="Remove ${esc(a.n)}">✕</button>`}</li>`; }).join("");
   const sum = teamSum();
-  return `${showStrip()}${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>
+  return `${showStrip()}${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><div class="hrow"><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>${st.user ? "" : `<button class="btn" data-a="signin">${L ? "Sign in to see your team" : "Sign in to enter"}</button>`}</div>${st.user || L ? "" : `<p class="need">You need to sign in for your team to count.</p>`}
   ${L ? "" : `<label class="tname">Team name<input id="tname" maxlength="40" value="${esc(me.name)}" placeholder="Name your team"></label><div id="entry" role="status">${entryLine()}</div>`}
   ${L || !cutNames.length ? "" : `<p class="entry in"><b>The roster spots changed.</b> ${esc(cutNames.join(" and "))} came off your team because there's no longer a spot for ${cutNames.length > 1 ? "them" : "that pick"}.</p>`}${L ? "" : `<div class="rhead"><span>${filled ? `Tap a flag to make that archer your captain, who scores ${ev.captain}×.` : ""}</span>${sum && !any ? `<b>${sum} projected</b>` : ""}</div>`}<ol class="roster">${rows}</ol></section>
   <aside><section class="card panel">${any ? "" : teamProj()}${tot && any ? `<p class="lbl">Points</p><div class="big">${n1(tot.pts)}</div><p>${ord(tot.place)} of ${st.teams.length} teams</p>` : `<p><b>${filled} of ${ev.slots.length}</b> archers picked</p>`}
   ${L ? `<p class="mut">${st.user && !st.mine ? "This account doesn't have a team in this league." : "Lineups are locked. Good luck!"}</p>` : probs.length ? `<ul class="todo">${probs.slice(0, 4).map(x => `<li>${esc(x)}</li>`).join("")}${probs.length > 4 ? `<li>and ${probs.length - 4} more</li>` : ""}</ul>` : `<p class="ok">Your lineup is complete.</p>`}
   ${st.user && !L ? `<p class="mut" id="savenote" role="status">${esc(note || (st.mine ? "Saved" : ""))}</p>` : ""}
-  ${L ? "" : `<p class="mut">You can change anything until ${lockWords()}.</p>`}</section>
-  ${st.user ? "" : signIn()}</aside></div>`;
+  ${L ? "" : `<p class="mut">You can change anything until ${lockWords()}.</p>`}</section></aside></div>`;
 }
 const breakdown = p => [p.rank ? `${ord(p.rank)} in qualifying +${p.q}${p.live ? " (provisional)" : ""}` : "", p.cut ? `Cut +${p.cut}` : "", p.e ? `${p.wins} win${p.wins > 1 ? "s" : ""} +${p.e}` : "", p.f ? `${ord(p.place)} in shoot-up +${p.f}` : ""].filter(Boolean).join(" · ");
 
@@ -324,7 +328,7 @@ let navAt = "", wasLocked = null;
 function reminder() {
   const n = me.picks.filter(id => BY[id] && !BY[id].out).length, more = ev.slots.length - n;
   const text = more === ev.slots.length ? "Make your picks" : more ? `${more} pick${more > 1 ? "s" : ""} left to make` : !me.cap ? "Choose your captain" : !st.user ? "Sign in to enter your team" : !me.name.trim() ? "Name your team" : "Your picks are in";
-  return { text, href: "#team" };
+  return { text, href: text.startsWith("Sign in") ? "#signin" : "#team" };
 }
 function clock() {
   const L = locked(), open = !L && st.game && st.game.lock === "open";
@@ -335,7 +339,7 @@ function head() {
   $("#lock").textContent = locked() ? "Lineups locked" : st.game && st.game.lock === "open" ? "Lineups open" : ""; clock();
   $("#nav").innerHTML = TABS.filter(t => t[0] !== "showdowns" || SHOWS).filter(t => t[0] !== "commish" || st.commish || route() === "commish").map(([k, t]) => `<a href="#${k}"${route() === k ? ' aria-current="page"' : ""}>${t}</a>`).join("");
   const N = $("#nav"), on = N.querySelector("[aria-current]"); if (on && navAt !== route()) { navAt = route(); N.scrollLeft = on.offsetLeft - N.offsetLeft - 40; } /* keep the open tab in view on phones */
-  $("#acct").innerHTML = DEMO ? `Practice mode · <a href="./">Leave</a>` : st.user ? `${esc(st.user.name)} · <button class="link" data-a="signout">Sign out</button>` : `<a href="#team">Sign in</a>`;
+  $("#acct").innerHTML = DEMO ? `Practice mode · <a href="./">Leave</a>` : st.user ? `${esc(st.user.name)} · <button class="link" data-a="signout">Sign out</button>` : `<button class="btn sm" data-a="signin">Sign in</button>`;
 }
 
 /* ---------- actions ---------- */
@@ -360,6 +364,7 @@ const authErr = e => { if (!/popup-closed|cancelled-popup/.test(e.code || "")) t
 const drop = i => edit(() => { if (me.cap === me.picks[i]) me.cap = null; me.picks[i] = null; });
 
 document.addEventListener("click", async e => {
+  if (e.target.closest('a[href="#signin"]')) { e.preventDefault(); return openSignIn(); }
   const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a, i = +b.dataset.i, d = ui.cdiv, id = b.dataset.id;
   if (a === "pick") { ui.slot = i; ui.q = ""; ui.adiv = ""; ui.show = 100; location.hash = "archers"; }
   else if (a === "noslot") { ui.slot = null; ui.adiv = ""; ui.q = ""; location.hash = "team"; }
@@ -370,8 +375,9 @@ document.addEventListener("click", async e => {
   else if (a === "sort") { ui.sort = b.dataset.v; ui.show = 100; $("#arows").innerHTML = archerRows(); }
   else if (a === "adiv") { ui.adiv = b.dataset.d; ui.show = 100; render(true); } else if (a === "div") { ui.div = b.dataset.d; render(true); }
   else if (a === "cdiv") { ui.cdiv = b.dataset.d; ui.preview = null; ui.order = null; render(true); }
+  else if (a === "signin") openSignIn(); else if (a === "shut") $("#signin").close();
   else if (a === "google") store.google().catch(authErr); else if (a === "signout") { clearTimeout(saveT); ui.sd = ui.showForm = null; me = BLANK(); dirty = false; note = ""; try { localStorage.removeItem(DRAFT); } catch {} store.signOut(); }
-  else if (a === "reset") { const v = $("#emailform").e.value.trim(); if (!v) return toast("Type your email first."); store.reset(v).then(() => toast("Password reset email sent.")).catch(authErr); }
+  else if (a === "reset") { const v = b.closest("form").e.value.trim(); if (!v) return toast("Type your email first."); store.reset(v).then(() => toast("Password reset email sent.")).catch(authErr); }
   else if (a === "delpost") store.delTalk(ui.sd, id).catch(oops);
   else if (a === "shows") { ui.sd = ui.showForm = null; ui.armed = ""; render(true); scrollTo(0, 0); }
   else if (a === "show") { toShow(id); scrollTo(0, $("#nav").offsetTop - 8); }
