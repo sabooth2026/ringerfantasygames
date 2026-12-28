@@ -39,23 +39,15 @@ export const EVENTS = {
   "lancaster-2027": {
     status: "ready", name: "2027 Lancaster Archery Classic", year: 2027, title: ["2027 Lancaster Classic", "Fantasy League"],
     free: true, prize: "The top 3 teams win free SpiderSilk Bow Strings.",
-    blurb: "Pick nine archers. Name a captain.",
+    blurb: "An 11 is the best arrow you can shoot, so pick 11 archers. Then name a captain.",
     firstDay: "Thursday, January 21",
     where: "Spooky Nook Sports, Manheim, Pennsylvania", dates: "January 21–24, 2027",
     lockAt: "2027-01-21T11:00:00-06:00",   /* noon Eastern, first qualifying line */
     endsAt: "2027-01-24T23:59:00-05:00",
     divisions: LANCASTER_DIVS,
-    slots: [
-      { label: "Open Pro", divs: ["OP"] },
-      { label: "Women's Open Pro", divs: ["WOP"] },
-      { label: "Barebow", divs: ["BB"] },
-      { label: "Women's Barebow", divs: ["WBB"] },
-      { label: "Olympic Recurve", divs: ["RC"] },
-      { label: "Women's Olympic Recurve", divs: ["WRC"] },
-      { label: "Open", divs: ["OPEN"] },
-      { label: "Women's Open", divs: ["WO"] },
-      { label: "Flex", divs: null },
-    ],
+    slots: [["Open Pro", "OP"], ["Women's Open Pro", "WOP"], ["Masters Open Pro", "MOP"], ["Open", "OPEN"], ["Women's Open", "WO"], ["Bowhunter", "BH"],
+      ["Barebow", "BB"], ["Women's Barebow", "WBB"], ["Longbow", "LB"], ["Olympic Recurve", "RC"], ["Women's Olympic Recurve", "WRC"]]
+      .map(([label, d]) => ({ label, divs: [d] })),   /* a flex spot would be { label: "Flex", divs: null } */
     captain: 1.5, scoring: SCORING, maxScore: 660,
     roster: "data/lancaster-2027.json", 
     past: [{ year: 2026, file: "data/scores-2026.json", url: "https://info.ianseo.net/26LAC/" },   /* newest first */

@@ -103,13 +103,14 @@ export function pruneUp(fin, up) {
 
 export const slotOk = (slot, div) => !slot.divs || slot.divs.includes(div);
 /* If the roster spots change after someone has picked, move their archers to spots that fit.
-   Nobody is dropped: an archer with no matching spot stays in whatever is left, and is flagged. */
+   An archer with no matching spot comes off; the page tells the player who that was. */
 export function reseat(picks, slots, byId) {
-  if (picks.every((id, i) => !id || !byId[id] || slotOk(slots[i], byId[id].d))) return picks;
-  const left = picks.filter(Boolean), out = slots.map(() => null), take = f => { const k = left.findIndex(f); return k < 0 ? null : left.splice(k, 1)[0]; };
-  slots.forEach((s, i) => { if (s.divs) out[i] = take(id => byId[id] && s.divs.includes(byId[id].d)); });
+  const all = picks.filter(Boolean), pad = slots.map((_, i) => picks[i] || null);
+  if (all.some(id => !byId[id]) || (all.length === pad.filter(Boolean).length && pad.every((id, i) => !id || slotOk(slots[i], byId[id].d)))) return pad;
+  const left = [...all], out = slots.map(() => null), take = f => { const k = left.findIndex(f); return k < 0 ? null : left.splice(k, 1)[0]; };
+  slots.forEach((s, i) => { if (s.divs) out[i] = take(id => s.divs.includes(byId[id].d)); });
   slots.forEach((s, i) => { if (!s.divs) out[i] = take(() => true); });
-  return out.map(x => x || take(() => true));
+  return out;
 }
 export function teamProblems(team, ev, byId) {
   const out = [], p = team.picks || [];

@@ -16,11 +16,11 @@ with sync_playwright() as p:
     pg.goto(U + "?on=2027-01-29"); pg.screenshot(path=out + "/home-vegas.png", full_page=True); assert "Picks aren't open yet" in pg.inner_text(".event") and pg.locator("a[href='lancaster-2027/#standings']").count()
     L = U + "lancaster-2027/?demo=1"; pg.goto(L); pg.wait_for_selector(".slot")
     pg.fill("#tname", "Test <b>Team</b>")
-    for i in range(9):
+    for i in range(11):
         pg.click(f'.slot:nth-child({i+1}) [data-a=pick]'); pg.wait_for_selector("#aq")
-        if i == 3: pg.fill("#aq", "ava jones")
+        if i == 7: pg.fill("#aq", "ava jones")
         pg.click('#arows [data-a=add]'); pg.wait_for_selector(".roster")
-    pg.click('.slot:nth-child(4) [data-a=cap]'); pg.wait_for_function("document.querySelector('#savenote')?.textContent=='Saved'")
+    pg.click('.slot:nth-child(8) [data-a=cap]'); pg.wait_for_function("document.querySelector('#savenote')?.textContent=='Saved'")
     assert pg.locator("text=Your lineup is complete").count(), "lineup complete"
     pg.screenshot(path=out + "/team.png", full_page=True)
     pg.click("nav a[href='#commish']"); pg.click("[data-a=sim][data-i='0']")

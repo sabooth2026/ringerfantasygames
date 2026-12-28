@@ -1,5 +1,5 @@
-import { EVENTS } from "./events.js?v=4";
-import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=4";
+import { EVENTS } from "./events.js?v=5";
+import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=5";
 import { fold, key, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js";
 import { liveStore, demoStore, isLocked } from "./store.js";
 import { fakeTeams, fakeResults } from "./demo.js";
@@ -13,9 +13,10 @@ const TABS = [["team", "My Team"], ["archers", "Archers"], ["standings", "Standi
 const BLANK = () => ({ name: "", picks: ev.slots.map(() => null), cap: null });
 
 let store, st, base = [], list = [], BY = {}, EXTRA = {}, P = {}, owned = {}, me = BLANK(), dirty = false, saving = false, note = "", seen = "", saveT;
+let cutNames = [];
 let ui = { div: Object.keys(DIV)[0], q: "", adiv: "", show: 100, sort: "n", slot: null, authUp: false, cdiv: Object.keys(DIV)[0], preview: null, order: null, contacts: null, armed: "" };
 try { me = { ...me, ...JSON.parse(localStorage.getItem(DRAFT) || "{}") }; } catch {}
-if (!Array.isArray(me.picks) || me.picks.length !== ev.slots.length) me = BLANK();
+if (!Array.isArray(me.picks)) me = BLANK();
 
 const locked = () => isLocked(ev, st.game), lockMs = () => st.game && st.game.lockAt || +new Date(ev.lockAt);
 const when = (ms, tz) => new Date(ms).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz });
@@ -34,8 +35,11 @@ function changed(s) {
   const who = st.user && st.mineReady && sizeOk() ? st.user.uid : "";
   if (!st.user) seen = "";
   else if (who && who !== seen) { seen = who; if (st.mine) dirty = false; else if (me.name.trim() && me.picks.some(Boolean) && canSave()) { dirty = true; queueSave(); } }
-  if (st.mine && !dirty && !saving) me = { name: st.mine.name || "", picks: ev.slots.map((_, i) => (st.mine.picks || [])[i] || null), cap: st.mine.cap || null };
-  if (list.length && !locked()) me.picks = reseat(me.picks, ev.slots, BY);
+  if (st.mine && !dirty && !saving) me = { name: st.mine.name || "", picks: st.mine.picks || [], cap: st.mine.cap || null };
+  if (list.length && !locked()) {
+    const was = me.picks, now = reseat(was, ev.slots, BY), off = was.filter(id => id && !now.includes(id)); me.picks = now;
+    if (off.length) { cutNames = off.map(id => BY[id].n); if (off.includes(me.cap)) me.cap = null; if (st.mine && canSave()) { dirty = true; queueSave(); } }
+  }
   render(); showEntry();
 }
 
@@ -80,7 +84,7 @@ function teamView() {
     ${a && !L ? `<div class="acts"><button class="cbtn" data-a="drop" data-i="${i}" aria-label="Remove ${esc(a.n)}">✕</button></div>` : ""}</li>`; }).join("");
   return `${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>
   ${L ? "" : `<label class="tname">Team name<input id="tname" maxlength="40" value="${esc(me.name)}" placeholder="Name your team"></label><div id="entry" role="status">${entryLine()}</div>`}
-  <ol class="roster">${rows}</ol></section>
+  ${L || !cutNames.length ? "" : `<p class="entry in"><b>The roster spots changed.</b> ${esc(cutNames.join(" and "))} came off your team because there's no longer a spot for ${cutNames.length > 1 ? "them" : "that pick"}.</p>`}<ol class="roster">${rows}</ol></section>
   <aside><section class="card panel">${any ? "" : teamProj()}${tot && any ? `<p class="lbl">Points</p><div class="big">${n1(tot.pts)}</div><p>${ord(tot.place)} of ${st.teams.length} teams</p>` : `<p><b>${filled} of ${ev.slots.length}</b> archers picked</p>`}
   ${L ? `<p class="mut">${st.user && !st.mine ? "This account doesn't have a team in this league." : "Lineups are locked. Good luck!"}</p>` : probs.length ? `<ul class="todo">${probs.slice(0, 4).map(x => `<li>${esc(x)}</li>`).join("")}${probs.length > 4 ? `<li>and ${probs.length - 4} more</li>` : ""}</ul>` : `<p class="ok">Your lineup is complete.</p>`}
   ${st.user && !L ? `<p class="mut" id="savenote" role="status">${esc(note || (st.mine ? "Saved" : ""))}</p>` : ""}
@@ -99,9 +103,11 @@ function pool(divs, q) {
   const k = fold(q).trim(); return list.filter(a => (!divs || divs.includes(a.d)) && (!k || fold(a.n).includes(k)))
     .sort((a, b) => !!a.out - !!b.out || ((P[b.id] || {}).tot || 0) - ((P[a.id] || {}).tot || 0) || (ui.sort === "p" ? (b.p ?? -1) - (a.p ?? -1) : 0) || a.n.split(" ").at(-1).localeCompare(b.n.split(" ").at(-1)));
 }
-const chips = (act, cur, all) => `<div class="chips" role="group" aria-label="Division">${all ? `<button data-a="${act}" data-d="" aria-pressed="${!cur}">All</button>` : ""}${CODES.map(c => `<button data-a="${act}" data-d="${c}" aria-pressed="${cur === c}">${esc(DIV[c].short)}</button>`).join("")}</div>`;
+/* Divisions that have a roster spot. With no flex spot, the others can't be picked, so they aren't offered */
+const PICK = CODES.filter(c => ev.slots.some(s => slotOk(s, c)));
+const chips = (act, cur, all, codes = CODES) => `<div class="chips" role="group" aria-label="Division">${all ? `<button data-a="${act}" data-d="" aria-pressed="${!cur}">All</button>` : ""}${codes.map(c => `<button data-a="${act}" data-d="${c}" aria-pressed="${cur === c}">${esc(DIV[c].short)}</button>`).join("")}</div>`;
 function archerRows() {
-  const slot = ui.slot != null ? ev.slots[ui.slot] : null, divs = ui.adiv ? [ui.adiv] : slot && slot.divs, L = pool(divs, ui.q), T = st.teams.length;
+  const slot = ui.slot != null ? ev.slots[ui.slot] : null, divs = ui.adiv ? [ui.adiv] : slot && slot.divs || PICK, L = pool(divs, ui.q), T = st.teams.length;
   return `<div class="sortrow"><span class="mut">${L.length} archer${L.length === 1 ? "" : "s"}</span><span>Sort by <button class="link" data-a="sort" data-v="n" aria-pressed="${ui.sort === "n"}">last name</button> <button class="link" data-a="sort" data-v="p" aria-pressed="${ui.sort === "p"}">projection</button></span></div><ul class="list">${L.slice(0, ui.show).map(a => { const mine = me.picks.includes(a.id), p = P[a.id];
     return `<li${a.out ? ' class="gone"' : ""}><div><b>${esc(a.n)}</b><small>${tag(a.d)} ${a.out ? "No longer registered" : p ? breakdown(p) : `${pastScore(a)} · ${esc(a.t)} Eastern`}${locked() && T ? ` · on ${Math.round(100 * (owned[a.id] || 0) / T)}% of teams` : ""}</small></div>
     ${p ? `<b class="pts">${n1(p.tot)}</b>` : a.p != null && !a.out ? `<span class="proj"><b>${Math.round(a.p)}</b><small>projected</small></span>` : ""}${locked() || a.out ? "" : `<button class="btn sm${mine ? " ghost" : ""}" data-a="${mine ? "dropid" : "add"}" data-id="${esc(a.id)}">${mine ? "Remove" : "Add"}</button>`}</li>`; }).join("")}</ul>
@@ -111,7 +117,7 @@ function archersView() {
   const slot = ui.slot != null ? ev.slots[ui.slot] : null, pulled = (st.roster || {}).pulled || archersView.pulled;
   return `<h2>${slot ? `Pick ${ui.slot + 1}: ${esc(slot.label)}` : "Archers"}</h2>${slot ? `<p><button class="link" data-a="noslot">← Back to my team</button></p>` : `<p class="mut">Registered archers${pulled ? ` as of ${esc(pulled)}` : ""}. Late entries are added before lineups lock.</p>`}
   <input id="aq" type="search" placeholder="Search by name" value="${esc(ui.q)}" aria-label="Search archers">
-  ${slot && slot.divs && slot.divs.length === 1 ? "" : slot && slot.divs ? `<div class="chips"><button data-a="adiv" data-d="" aria-pressed="${!ui.adiv}">Both</button>${slot.divs.map(c => `<button data-a="adiv" data-d="${c}" aria-pressed="${ui.adiv === c}">${esc(DIV[c].name)}</button>`).join("")}</div>` : chips("adiv", ui.adiv, true)}
+  ${slot && slot.divs && slot.divs.length === 1 ? "" : slot && slot.divs ? `<div class="chips"><button data-a="adiv" data-d="" aria-pressed="${!ui.adiv}">Both</button>${slot.divs.map(c => `<button data-a="adiv" data-d="${c}" aria-pressed="${ui.adiv === c}">${esc(DIV[c].name)}</button>`).join("")}</div>` : chips("adiv", ui.adiv, true, PICK)}
   <div id="arows">${archerRows()}</div>`;
 }
 function standingsView() {

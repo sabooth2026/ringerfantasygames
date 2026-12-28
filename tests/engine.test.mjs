@@ -53,7 +53,7 @@ test("real archer list: unique ids, every division known, picks validate", () =>
   const { list } = JSON.parse(fs.readFileSync(new URL("../data/lancaster-2027.json", import.meta.url))); const ev = EVENTS["lancaster-2027"];
   assert.equal(new Set(list.map(a => a.id)).size, list.length); assert.ok(list.every(a => D[a.d] && a.n && a.t));
   const by = Object.fromEntries(list.map(a => [a.id, a])), f = d => list.filter(a => a.d === d);
-  const picks = [f("OP")[0], f("WOP")[0], f("BB")[0], f("WBB")[0], f("RC")[0], f("WRC")[0], f("OPEN")[0], f("WO")[0], f("LB")[0]].map(a => a.id);
+  const picks = ev.slots.map(s => f(s.divs[0])[0].id);
   assert.deepEqual(E.teamProblems({ picks, cap: picks[0] }, ev, by), []);
   assert.equal(E.teamProblems({ picks: [picks[1], ...picks.slice(1)], cap: "zz" }, ev, by).length, 3);
 });
