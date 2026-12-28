@@ -1,4 +1,4 @@
-import { EVENTS, LOOK } from "./events.js?v=12";
+import { EVENTS, LOOK, lineup } from "./events.js?v=12";
 import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=8";
 import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=8";
 import { placeFinder, splitName } from "./places.js?v=9";
@@ -80,6 +80,19 @@ function entryLine() {
 }
 const showEntry = () => { const e = $("#entry"); if (e) e.innerHTML = entryLine(); };
 
+/* ---------- on the home screen ---------- */
+const HOMED = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, IOS = /iPhone|iPad|iPod/.test(navigator.userAgent), PHONE = IOS || /Android.*Mobile/.test(navigator.userAgent), NOPE = "rfg-noinstall";
+const said = () => { try { return localStorage.getItem(NOPE); } catch { return 1; } };
+const homeCard = () => !PHONE || HOMED || said() || !st.user ? "" : `<section class="card homecard"><img src="../img/app-192.png?v=1" alt="" width="56" height="56"><div><b>Put this on your phone</b><p>It opens like an app. No app store, about 20 seconds.</p><p><a class="btn sm" href="../install/">Show me how</a> <button class="link" data-a="nohome">No thanks</button></p></div></section>`;
+/* An icon can sit open on last month's league, so point the way once picks open for the next one */
+const newer = () => { const { main } = lineup(EVENTS, [], Date.now()); return !DEMO && main && main.id !== LID && main.phase === "open" ? `<p class="note"><b>Picks are open for the ${esc(main.title[0])}.</b> <a href="../${main.id}/">Make your picks</a></p>` : ""; };
+/* Coming back to a page that's been sitting: pick up a newer version of the site, but never while someone is in the middle of something */
+let left0 = 0; document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) { left0 = Date.now(); return; } if (!left0 || Date.now() - left0 < 6e4 || DEMO) return; left0 = 0;
+  try { const h = await (await fetch(location.pathname, { cache: "no-cache" })).text(), v = (h.match(/src="[^"]*app\.js\?v=(\d+)"/) || [])[1], mine = new URL(import.meta.url).searchParams.get("v"), act = document.activeElement;
+    if (v && mine && v !== mine && !dirty && !saving && !($("#signin") && $("#signin").open) && !(act && /^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName))) location.reload(); } catch {}
+});
+
 /* ---------- views ---------- */
 /* The sign-in box every "Sign in" button opens, on any tab */
 function openSignIn() {
@@ -89,6 +102,7 @@ function openSignIn() {
 function signIn() {
   return `<section class="card signin"><h3>Sign in to enter</h3><p class="mut">Your picks are kept on this device until you sign in. Texas Ringer fantasy accounts work here too. League commissioners can see your email address.</p>
   <button class="btn" data-a="google">Continue with Google</button>
+  ${HOMED && IOS ? `<p class="mut">If Google doesn't open here, tap Use email and password, type the same email, and tap Forgot password to set one. It's still the same account.</p>` : ""}
   <details${ui.authUp ? " open" : ""}><summary>Use email and password</summary><form id="emailform">
   <label>Name<input name="n" autocomplete="name" maxlength="40" placeholder="Only for a new account"></label>
   <label>Email<input name="e" type="email" required autocomplete="email"></label>
@@ -115,13 +129,13 @@ function teamView() {
     ${any ? `<span class="worth"><b>${p ? n1(p.tot * x) : 0}</b><small class="unit">points</small></span>` : a.p != null ? `<span class="worth"><b>${Math.round(a.p * x)}</b><small class="unit">projected</small></span>` : a.g != null ? `<span class="worth avg"><b>~${Math.round(a.g * x)}</b><small>average</small></span>` : ""}
     ${L ? "" : `<button class="cbtn" data-a="drop" data-i="${i}" aria-label="Remove ${esc(a.n)}">✕</button>`}</li>`; }).join("");
   const sum = teamSum();
-  return `${showStrip()}${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><div class="hrow"><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>${st.user ? "" : `<button class="btn" data-a="signin">${L ? "Sign in to see your team" : "Sign in to enter"}</button>`}</div>${st.user || L ? "" : `<p class="need">You need to sign in for your team to count.</p>`}
+  return `${newer()}${showStrip()}${L || !ev.prize ? "" : `<p class="prize">${ev.free ? "<b>Free to join.</b> " : ""}${esc(ev.prize)}</p>`}<div class="cols"><section><div class="hrow"><h2>${L ? esc(me.name || "My team") : "Build your team"}</h2>${st.user ? "" : `<button class="btn" data-a="signin">${L ? "Sign in to see your team" : "Sign in to enter"}</button>`}</div>${st.user || L ? "" : `<p class="need">You need to sign in for your team to count.</p>`}
   ${L ? "" : `<label class="tname">Team name<input id="tname" maxlength="40" value="${esc(me.name)}" placeholder="Name your team"></label><div id="entry" role="status">${entryLine()}</div>`}
   ${L || !cutNames.length ? "" : `<p class="entry in"><b>The roster spots changed.</b> ${esc(cutNames.join(" and "))} came off your team because there's no longer a spot for ${cutNames.length > 1 ? "them" : "that pick"}.</p>`}${capLine()}${L ? "" : `<div class="rhead"><span></span>${sum && !any ? `<b>${sum} projected</b>` : ""}</div>`}<ol class="roster">${rows}</ol></section>
   <aside><section class="card panel">${any ? "" : teamProj()}${tot && any ? `<p class="lbl">Points</p><div class="big">${n1(tot.pts)}</div><p>${ord(tot.place)} of ${st.teams.length} teams</p>` : `<p><b>${filled} of ${ev.slots.length}</b> archers picked</p>`}
   ${L ? `<p class="mut">${st.user && !st.mine ? "This account doesn't have a team in this league." : "Lineups are locked. Good luck!"}</p>` : probs.length ? `<ul class="todo">${probs.slice(0, 4).map(x => `<li>${esc(x)}</li>`).join("")}${probs.length > 4 ? `<li>and ${probs.length - 4} more</li>` : ""}</ul>` : `<p class="ok">Your lineup is complete.</p>`}
   ${st.user && !L ? `<p class="mut" id="savenote" role="status">${esc(note || (st.mine ? "Saved" : ""))}</p>` : ""}
-  ${L ? "" : `<p class="mut">You can change anything until ${lockWords()}.</p>`}</section></aside></div>`;
+  ${L ? "" : `<p class="mut">You can change anything until ${lockWords()}.</p>`}</section>${homeCard()}</aside></div>`;
 }
 const breakdown = p => [p.rank ? `${ord(p.rank)} in qualifying +${p.q}${p.live ? " (provisional)" : ""}` : "", p.cut ? `Cut +${p.cut}` : "", p.e ? `${p.wins} win${p.wins > 1 ? "s" : ""} +${p.e}` : "", p.f ? `${ord(p.place)} in shoot-up +${p.f}` : ""].filter(Boolean).join(" · ");
 
@@ -438,6 +452,7 @@ document.addEventListener("click", async e => {
   else if (a === "cdiv") { ui.cdiv = b.dataset.d; ui.preview = null; ui.order = null; render(true); }
   else if (a === "bbclose") { const sid = boardOf(); if (sid && st.shows.some(s => s.id === sid)) toShow(sid); else location.hash = sid ? "showdowns" : "standings"; }
   else if (a === "bbhide") { bb.hide = !bb.hide; render(true); } else if (a === "bbfull") { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => toast("This browser can't go full screen.")); else toast("This browser can't go full screen. Try it on a computer."); }
+  else if (a === "nohome") { try { localStorage.setItem(NOPE, "1"); } catch {} render(true); }
   else if (a === "signin") openSignIn(); else if (a === "shut") $("#signin").close();
   else if (a === "google") store.google().catch(authErr); else if (a === "signout") { clearTimeout(saveT); ui.sd = ui.showForm = null; me = BLANK(); dirty = false; note = ""; try { localStorage.removeItem(DRAFT); } catch {} store.signOut(); }
   else if (a === "reset") { const v = b.closest("form").e.value.trim(); if (!v) return toast("Type your email first."); store.reset(v).then(() => toast("Password reset email sent.")).catch(authErr); }

@@ -4,6 +4,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const at = new URLSearchParams(location.search).get("on"), now = at ? Date.parse(at) || Date.now() : Date.now(); /* ?on=2027-02-01 previews the page on that date */
 const { main: m, next, local, past } = lineup(EVENTS, ARCHIVE, now);
 const phase = m ? m.phase : "";
+/* Opened from the home screen icon: go straight to whichever league is on now, so nobody has to reinstall for the next tournament */
+if (new URLSearchParams(location.search).has("app") && m && phase !== "soon") { location.replace(`${m.id}/${phase === "open" ? "" : "#standings"}`); await new Promise(() => {}); }
 const lock = m && m.lockAt ? new Date(m.lockAt).toLocaleString("en-US", { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).replace(":00", "") + " Central" : "";
 const btn = { open: ["Make your picks", ""], live: ["Follow the standings", "#standings"], final: ["See the final standings", "#standings"] }[phase];
 const list = (h, L) => L.length ? `<h2>${h}</h2><ul class="list" style="margin-bottom:44px">${L.join("")}</ul>` : "";
