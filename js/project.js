@@ -2,7 +2,7 @@
    Each division is played out many times: last year's score, plus normal year-to-year swing, gives a qualifying score; then the
    bracket and shoot-up are played as 12-arrow matches, scored with the league's own points, and averaged.
    Archers with no usable score take part as a random member of last year's field, but get no projection of their own. */
-import { key } from "./import.js"; import { seedOrder } from "./engine.js";
+import { key } from "./import.js?v=8"; import { seedOrder } from "./engine.js?v=8";
 /* Year-to-year change in points dropped, and shot-to-shot scatter. Checked by projecting 2026 from 2025 scores:
    959 archers, correlation .74 with the qualifying and cut points they really earned. */
 const MAX = 660, FORM = .18, LUCK = 1.2;

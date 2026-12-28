@@ -16,6 +16,7 @@ export const arrayUnion=x=>({U:x}),arrayRemove=x=>({R:x});
 export const setDoc=async(r,v,o)=>{put(r.p,v,o&&o.merge);fire()},getDoc=async r=>snap(r.p),getDocs=async r=>({docs:kids(r.p).map(snap)}),deleteDoc=async r=>{delete W.d[r.p];fire()},addDoc=async(r,v)=>{put(r.p+'/x'+Math.random(),v);fire()};
 export const writeBatch=()=>{const q=[];return{set:(r,v,o)=>q.push([r.p,v,o&&o.merge]),update:(r,v)=>q.push([r.p,v,1]),delete:r=>q.push([r.p]),commit:async()=>{const early=q.filter(([p])=>p.startsWith('showdownPlayers/'));if(early.length){const keep=early.map(([p])=>[p,W.d[p]]);early.forEach(([p,v,m])=>put(p,v,m));W.pend=1;fire();W.pend=0;keep.forEach(([p,v])=>v?W.d[p]=v:delete W.d[p]);await new Promise(r=>setTimeout(r,40))}q.forEach(([p,v])=>v&&allowed(p,1));q.forEach(([p,v,m])=>v?put(p,v,m):delete W.d[p]);fire()}}};
 export const runTransaction=async(d,f)=>{await f({get:async r=>snap(r.p),set:(r,v)=>put(r.p,v)});fire()};
+export const disableNetwork=async()=>{W.off=(W.off||0)+1},enableNetwork=async()=>{W.on=(W.on||0)+1};
 export class GoogleAuthProvider{setCustomParameters(){}}
 export const onAuthStateChanged=(a,f)=>{W.auth=f;setTimeout(()=>f(null))},signInWithPopup=async()=>{W.me=W.currentUser=window.__who;return W.auth(window.__who)},signOut=async()=>{W.me=W.currentUser=null;return W.auth(null)};
 export const signInWithEmailAndPassword=async()=>{},createUserWithEmailAndPassword=async()=>{},updateProfile=async()=>{},sendPasswordResetEmail=async()=>{};
@@ -108,6 +109,12 @@ with sync_playwright() as p:
     # Showdown Talk: only inside the Showdown, own posts can be deleted, whoever started it can delete any
     assert not pg.locator("nav a[href='#talk']").count(); talk = "Object.keys(window.__fb.d).filter(k=>/^showdowns\\/.*\\/talk\\//.test(k)).length"
     pg.wait_for_selector(".talk"); assert "Nobody has posted yet" in pg.inner_text(".talk"); pg.fill("#post textarea", "Dan <b>says</b> hi"); pg.click("#post button"); pg.wait_for_selector(".talk li"); assert "Dan <b>says</b> hi" in pg.inner_text(".talk li") and pg.input_value("#post textarea") == ""
+    # while Dan is typing, a new message and a new friend still show, and his words stay put
+    pg.fill("#post textarea", "half a thou"); pg.evaluate("""()=>{const W=window.__fb,s=Object.keys(W.d).find(k=>/^showdowns\\/[^/]+$/.test(k)),t={toMillis:()=>Date.now()+5};W.d[s+'/talk/zz']={uid:'bob',name:'Bob',text:'Hurry up',at:t};W.d[s+'/members/eve']={name:'Eve'};W.s.forEach(f=>f())}"""); pg.wait_for_timeout(150)
+    s = pg.inner_text("#main"); assert "Hurry up" in s and "Eve" in s and pg.input_value("#post textarea") == "half a thou" and pg.evaluate("document.activeElement.name") == "t", s
+    pg.evaluate("()=>{const W=window.__fb;for(const k in W.d)if(k.endsWith('/talk/zz')||k.endsWith('/members/eve'))delete W.d[k];W.s.forEach(f=>f())}"); pg.fill("#post textarea", ""); pg.keyboard.press("Tab"); pg.wait_for_timeout(250)
+    # back from another app: reconnect at once
+    pg.evaluate("""async()=>{const set=v=>{Object.defineProperty(document,'hidden',{value:v,configurable:true});document.dispatchEvent(new Event('visibilitychange'))},n=Date.now;set(true);Date.now=()=>n()+60000;set(false);Date.now=n;await 0}"""); pg.wait_for_function("window.__fb.off===1&&window.__fb.on===1")
     who("bob"); assert not pg.locator(".talk").count(); pg.click("[data-a=show]"); pg.wait_for_selector(".talk li"); assert not pg.locator("[data-a=delpost]").count(); pg.fill("#post textarea", "Bob here"); pg.click("#post button"); pg.wait_for_function("document.querySelectorAll('.talk li').length===2"); assert pg.locator("[data-a=delpost]").count() == 1
     who("ann"); pg.click("[data-a=show]"); pg.wait_for_selector(".talk li"); assert pg.locator("[data-a=delpost]").count() == 2; pg.locator(".talk li", has_text="Bob here").locator("[data-a=delpost]").click(); pg.wait_for_function("document.querySelectorAll('.talk li').length===1"); assert pg.evaluate(talk) == 1
     # the person who started it removes Dan and changes the code

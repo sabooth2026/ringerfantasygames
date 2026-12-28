@@ -1,5 +1,5 @@
 /* Practice mode: a make-believe field of teams and results. Scores here are random, not predictions. */
-import { ranking, bracket, shootUp, slotOk, suggestFinalists } from "./engine.js";
+import { ranking, bracket, shootUp, slotOk, suggestFinalists } from "./engine.js?v=8";
 const rng = s => () => (s = (s * 48271) % 2147483647) / 2147483647;
 export function fakeTeams(ev, list, n = 49) {
   const r = rng(2027), A = ["Lucky", "Flying", "Quiet", "Golden", "Crooked", "Midnight", "Rusty"], B = ["Nocks", "Robin Hoods", "Fletchers", "Limbs", "X-Hunters", "Strings", "Release Aids"];

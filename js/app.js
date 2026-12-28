@@ -1,11 +1,11 @@
 import { EVENTS, LOOK } from "./events.js?v=12";
 import { divResult, points, standings, teamProblems, slotOk, reseat, suggestFinalists, pruneElim, pruneUp, ranking } from "./engine.js?v=8";
 import { fold, key, realId, parseRegistrations, mergeRoster, parseScores, parseIanseo, matchDivision, mergeResults } from "./import.js?v=8";
-import { placeFinder, splitName } from "./places.js?v=8";
+import { placeFinder, splitName } from "./places.js?v=9";
 import { cleanCode, cleanName, MAX_SHOWS } from "./showdowns.js?v=3";
 import { drawTimer } from "./timer.js?v=1";
-import { liveStore, demoStore, isLocked } from "./store.js?v=12";
-import { fakeTeams, fakeResults } from "./demo.js";
+import { liveStore, demoStore, isLocked } from "./store.js?v=13";
+import { fakeTeams, fakeResults } from "./demo.js?v=2";
 
 /* The league is the folder name, so a new league page is a copy of this folder */
 const LID = location.pathname.split("/").filter(x => x && x !== "index.html").pop(), ev = EVENTS[LID], DIV = ev.divisions, SC = ev.scoring, CODES = Object.keys(DIV);
@@ -325,10 +325,15 @@ async function copyInvite(s, all) { const t = all ? `${inviteText(s)} ${inviteUr
 /* ---------- drawing ---------- */
 const VIEWS = { showdowns: showsView, team: teamView, archers: archersView, standings: standingsView, results: resultsView, rules: rulesView, commish: commishView };
 let lastRoute = "", waiting = false;
+/* While someone types in Showdown Talk, friends joining and new messages still show up around the box */
+function freshen(main) {
+  const T = document.createElement("div"); T.innerHTML = VIEWS.showdowns();
+  for (const q of [":scope > .you", ":scope > .board", ":scope > .list", ".talk > .list, .talk > .empty"]) { const was = main.querySelector(q), now = T.querySelector(q); if (was && now) was.replaceWith(now); else if (now && q === ":scope > .list") main.querySelector(":scope > .board, :scope > .empty")?.after(now); else if (was && q === ":scope > .list") was.remove(); }
+}
 function render(force) {
   if (!st) return; const r = route(), act = document.activeElement, main = $("#main");
   /* Don't redraw under someone who is typing */
-  if (!force && r === lastRoute && act && main.contains(act) && /^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName) && !["aq"].includes(act.id)) { waiting = true; head(); return; }
+  if (!force && r === lastRoute && act && main.contains(act) && /^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName) && !["aq"].includes(act.id)) { waiting = true; head(); if (act.closest("#post")) freshen(main); return; }
   waiting = false; head(); if (store) store.openTalk(r === "showdowns" && !inviteCode() && st.shows.some(s => s.id === ui.sd) ? ui.sd : "");
   const sel = act && act.id === "aq" ? act.selectionStart : null, y = scrollY;
   const setup = !DEMO && st.ready && !st.game && r !== "commish" && r !== "rules" && r !== "archers";
@@ -359,7 +364,7 @@ function head() {
 /* ---------- actions ---------- */
 /* A new archer list gets fresh projections. If that can't run, the list is still saved without them. */
 async function newProjections(l) {
-  try { const [{ addProjections, pastScores }, ...S] = await Promise.all([import("./project.js?v=8"), ...ev.past.map(x => fetch(new URL("../" + x.file, import.meta.url)).then(r => r.json()))]); return addProjections(l, ev.past.map((x, i) => pastScores(x, S[i])), DIV, SC); }
+  try { const [{ addProjections, pastScores }, ...S] = await Promise.all([import("./project.js?v=9"), ...ev.past.map(x => fetch(new URL("../" + x.file, import.meta.url)).then(r => r.json()))]); return addProjections(l, ev.past.map((x, i) => pastScores(x, S[i])), DIV, SC); }
   catch (e) { console.warn("projections", e); toast("Saved without new projections."); return l; }
 }
 function sim(i) { const T = fakeTeams(ev, list); if (st.mine) T.push(st.mine); store.load({ teams: T, entries: T.map(t => ({ id: t.id, name: t.name, owner: t.owner, at: t.at, full: teamProblems(t, ev, BY).length === 0, proj: sumOf(t) })), results: fakeResults(ev, list, i), game: { ...st.game, lock: i ? "locked" : "open" } }); }
@@ -448,9 +453,10 @@ setInterval(() => { if (st) head(); }, 30000); setInterval(() => { if (st) clock
 
 document.title = `${ev.title.join(" ")} · Fantasy Archery`;
 $("#title").innerHTML = esc(ev.title.join(" ")); $("#legal").textContent = "Fan-run fantasy league. " + (ev.disclaimer || "");
-try { const r = await (await fetch(new URL("../" + ev.roster, import.meta.url))).json(); base = r.list; archersView.pulled = r.pulled; } catch (e) { console.warn("archer list", e); }
-if (ev.places) try { from = placeFinder(await (await fetch(new URL("../" + ev.places + "?v=1", import.meta.url))).json()); } catch (e) { console.warn("flags", e); }
-try { store = await (DEMO ? demoStore : liveStore)(LID, ev, s => { if (store) changed(s); }); changed(store.st); }
+/* The archer list, the flags and the database all load at the same time, so a first visit isn't one wait after another */
+const J = p => fetch(new URL("../" + p, import.meta.url)).then(r => r.json()), opening = (DEMO ? demoStore : liveStore)(LID, ev, s => { if (store) changed(s); }); opening.catch(() => {});
+await Promise.all([J(ev.roster).then(r => { base = r.list; archersView.pulled = r.pulled; }).catch(e => console.warn("archer list", e)), ev.places && J(ev.places + "?v=1").then(p => { from = placeFinder(p); }).catch(e => console.warn("flags", e))]);
+try { store = await opening; changed(store.st); }
 catch (e) { console.warn(e); $("#main").innerHTML = `<p class="note">Can't reach the league right now. Check your connection and reload.</p>`; }
 /* This address used to forward to texasringer.live, and browsers that visited then still remember it.
    Asking for the front page fresh replaces that memory. The logo links to index.html for the same reason. */

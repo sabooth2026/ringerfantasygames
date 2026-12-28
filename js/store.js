@@ -72,6 +72,11 @@ export async function liveStore(lid, ev, onChange) {
     emit();
   }
   U.onAuthStateChanged(auth, setUser);
+  /* Phones drop the live connection when you switch apps (say, to text an invite), and it can take a minute to notice. Reconnect the moment you're back */
+  let away = 0, busy = false;
+  const reconnect = async () => { if (busy) return; busy = true; try { await F.disableNetwork(db); await F.enableNetwork(db); } catch (e) { console.warn("reconnect", e); } busy = false; };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) away = Date.now(); else if (away && Date.now() - away > 4000) { away = 0; reconnect(); } });
+  addEventListener("pageshow", e => { if (e.persisted) reconnect(); }); addEventListener("online", reconnect);
   setInterval(() => { api.refresh(); }, 15000);
   return api;
 }
