@@ -5,7 +5,7 @@
      games/<id>/data/<doc>       "roster" and one "r_<division>" results document per division
      games/<id>/contacts         player emails (commissioners only)
    Practice mode (?demo=1) keeps the same shape in this browser only. */
-import { liveShows, demoShows } from "./showdowns.js?v=3";
+import { liveShows, demoShows } from "./showdowns.js?v=4";
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const blank = () => ({ ready: false, user: null, commish: false, game: null, roster: null, results: {}, entries: [], teams: [], mine: null, talk: null, shows: [], showsReady: false, err: "" });
 
@@ -89,7 +89,7 @@ export async function demoStore(lid, ev, onChange) {
   const upsert = (L, x) => [...L.filter(y => y.id !== x.id), x];
   setTimeout(() => onChange(st));
   return {
-    ...demoShows(st, push), st, demo: true, refresh() {}, google: async () => {}, signOut: async () => {}, contacts: async () => [],
+    ...demoShows(st, push, !!ev.parent), st, demo: true, refresh() {}, google: async () => {}, signOut: async () => {}, contacts: async () => [],
     async saveTeam(t) { const at = Date.now(); st.mine = { id: "me", owner: "You", ...t, at }; st.teams = upsert(st.teams, st.mine);
       st.entries = upsert(st.entries, { id: "me", name: t.name, owner: "You", full: t.picks.every(Boolean) && !!t.cap, at }); push(); },
     async saveProj(t, proj) { st.entries = st.entries.map(e => e.id === "me" ? { ...e, proj } : e); push(); },

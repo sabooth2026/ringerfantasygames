@@ -1,4 +1,4 @@
-import { EVENTS, ARCHIVE, lineup } from "./events.js?v=12";
+import { EVENTS, ARCHIVE, lineup } from "./events.js?v=13";
 import { drawTimer } from "./timer.js?v=1";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const at = new URLSearchParams(location.search).get("on"), now = at ? Date.parse(at) || Date.now() : Date.now(); /* ?on=2027-02-01 previews the page on that date */

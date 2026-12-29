@@ -39,3 +39,6 @@ Based on 2026 qualifying scores (`data/scores-2026.json`, from https://info.ians
 ## Flags
 `data/places.json` holds each archer's state or country, read from the Lancaster and Vegas results pages by `tools/make-places.mjs`. It is kept apart from the archer list, so pasting a new list keeps the flags. To correct one, add the archer to `FIX` in that tool, or move the name in the file.
 Flag pictures in `img/flags` come from the npm packages `flag-icons` (MIT) and `us-state-flags` (ISC).
+
+## Youth Showdowns
+`lancaster-2027-youth/` is a second league page, marked with `parent` in `js/events.js`. It has its own archers, teams, scores and Commissioner tab, never shows on the front page, and opens only for people in a Youth Showdown. A Youth Showdown is one whose id starts with `youth-`. The youth list (`data/lancaster-2027-youth.json`) carries past scores: `y` is a Lancaster score, `vg` is `[score, X's, year, out of]` from Vegas, used only when there's no Lancaster score. Pasting the results page on either Commissioner tab offers the other league's scores too. Test: `python3 tests/youth.py`.
